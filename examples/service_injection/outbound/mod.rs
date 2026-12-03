@@ -4,6 +4,7 @@
 //! imports the inbound adapter, so the dependency direction stays
 //! application-ward.
 
+pub mod clock;
 pub mod memory;
 
-pub use self::memory::MemoryTasks;
+pub use self::{clock::FixedClock, memory::MemoryTasks};

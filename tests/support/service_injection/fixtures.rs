@@ -58,9 +58,10 @@ use crate::service_injection_specimen::{
         TaskService,
         TaskView,
         TenantId,
+        Timestamp,
     },
     http_adapter::{ErasedTasksResource, TasksResource, resource_policy},
-    outbound::MemoryTasks,
+    outbound::{FixedClock, MemoryTasks},
 };
 
 /// The tenant that owns the suite's sample task.
@@ -71,6 +72,9 @@ pub const SAMPLE_TASK: u64 = 7;
 
 /// The title of the suite's sample task.
 pub const SAMPLE_TITLE: &str = "Write the plan";
+
+/// The fixed instant the suite's clock reports.
+pub const TEST_NOW: Timestamp = Timestamp::new(1_700_000_000);
 
 /// Builds the suite's sample store, where task 7 belongs to `acme`.
 #[must_use]
@@ -98,7 +102,7 @@ pub fn store_without_sample_task() -> Arc<MemoryTasks> {
 /// A counting port that delegates to a real task service.
 pub struct CountingQueries {
     /// The service this port delegates to.
-    inner: Arc<TaskService<MemoryTasks>>,
+    inner: Arc<TaskService<MemoryTasks, FixedClock>>,
     /// How many times the port was called.
     calls: AtomicUsize,
     /// The address recorded by the most recent call.
@@ -108,7 +112,7 @@ pub struct CountingQueries {
 impl CountingQueries {
     /// Wraps one real service in a counting port.
     #[must_use]
-    pub fn new(inner: Arc<TaskService<MemoryTasks>>) -> Arc<Self> {
+    pub fn new(inner: Arc<TaskService<MemoryTasks, FixedClock>>) -> Arc<Self> {
         Arc::new(Self {
             inner,
             calls: AtomicUsize::new(0),
@@ -149,7 +153,8 @@ impl TaskQueries for CountingQueries {
 /// Builds a counting port over a service reading the supplied store.
 #[must_use]
 pub fn counting_port(store: &Arc<MemoryTasks>) -> Arc<CountingQueries> {
-    CountingQueries::new(Arc::new(TaskService::new(Arc::clone(store))))
+    let clock = Arc::new(FixedClock::new(TEST_NOW));
+    CountingQueries::new(Arc::new(TaskService::new(Arc::clone(store), clock)))
 }
 
 /// Builds the generic arm (G) over a counting port.

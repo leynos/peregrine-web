@@ -7,7 +7,10 @@
 
 use std::{fmt, future::Future, sync::Arc};
 
-use super::context::{RequestContext, TenantId, UserId};
+use super::{
+    clock::{Clock, Timestamp},
+    context::{RequestContext, TenantId, UserId},
+};
 
 /// A task identifier.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -70,16 +73,19 @@ pub struct TaskView {
     title: String,
     /// The caller the view was produced for.
     viewed_by: UserId,
+    /// The instant the view was produced.
+    as_of: Timestamp,
 }
 
 impl TaskView {
     /// Creates a per-caller view of one task.
     #[must_use]
-    pub fn new(id: TaskId, title: impl Into<String>, viewed_by: UserId) -> Self {
+    pub fn new(id: TaskId, title: impl Into<String>, viewed_by: UserId, as_of: Timestamp) -> Self {
         Self {
             id,
             title: title.into(),
             viewed_by,
+            as_of,
         }
     }
 
@@ -94,6 +100,10 @@ impl TaskView {
     /// Returns the caller the view was produced for.
     #[must_use]
     pub const fn viewed_by(&self) -> &UserId { &self.viewed_by }
+
+    /// Returns the instant the view was produced.
+    #[must_use]
+    pub const fn as_of(&self) -> Timestamp { self.as_of }
 }
 
 /// A failure reported by the task use case.
@@ -128,18 +138,20 @@ pub trait TaskQueries: Send + Sync {
 }
 
 /// The concrete task use case.
-pub struct TaskService<R: TaskRepository> {
+pub struct TaskService<R: TaskRepository, C: Clock> {
     /// The repository this service reads through.
     repository: Arc<R>,
+    /// The clock this service reads the instant from.
+    clock: Arc<C>,
 }
 
-impl<R: TaskRepository> TaskService<R> {
-    /// Creates the use case over one repository.
+impl<R: TaskRepository, C: Clock> TaskService<R, C> {
+    /// Creates the use case over one repository and clock.
     #[must_use]
-    pub const fn new(repository: Arc<R>) -> Self { Self { repository } }
+    pub const fn new(repository: Arc<R>, clock: Arc<C>) -> Self { Self { repository, clock } }
 }
 
-impl<R: TaskRepository> TaskQueries for TaskService<R> {
+impl<R: TaskRepository, C: Clock> TaskQueries for TaskService<R, C> {
     /// Returns the task when the caller's tenant owns it.
     fn view<'a>(
         &'a self,
@@ -147,12 +159,15 @@ impl<R: TaskRepository> TaskQueries for TaskService<R> {
         id: TaskId,
     ) -> impl Future<Output = Result<TaskView, TaskError>> + Send + 'a {
         let repository = &self.repository;
+        let clock = &self.clock;
         async move {
+            let as_of = clock.now().await;
             match repository.find(id).await {
                 Some(task) if task.tenant() == context.tenant() => Ok(TaskView::new(
                     task.id(),
                     task.title(),
                     context.user().clone(),
+                    as_of,
                 )),
                 Some(_) | None => Err(TaskError::NotFound { id }),
             }

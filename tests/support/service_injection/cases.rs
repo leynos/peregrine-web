@@ -34,11 +34,11 @@ use peregrine_web::spike::{
 };
 
 use crate::{
-    service_injection_fixtures::{PermitAuthenticated, register_get},
+    service_injection_fixtures::{PermitAuthenticated, TEST_NOW, register_get},
     service_injection_specimen::{
         application::{DynTaskQueries, Task, TaskId, TaskService, TenantId},
         http_adapter::{ErasedTasksResource, TasksResource, resource_policy},
-        outbound::MemoryTasks,
+        outbound::{FixedClock, MemoryTasks},
     },
 };
 
@@ -200,7 +200,7 @@ pub fn oracle(case: &GeneratedCase) -> Normalized {
             Normalized::Responded(
                 200,
                 format!(
-                    "task {}: {} (viewed by {})",
+                    "task {}: {} (viewed by {}, as of {TEST_NOW})",
                     task.id,
                     task.title,
                     user_part(principal)
@@ -220,8 +220,9 @@ pub async fn run_arms(case: &GeneratedCase) -> Vec<Normalized> {
     let store = Arc::new(MemoryTasks::new(
         case.tasks.iter().map(GeneratedTask::to_task),
     ));
-    let first = Arc::new(TaskService::new(Arc::clone(&store)));
-    let second = Arc::new(TaskService::new(store));
+    let clock = Arc::new(FixedClock::new(TEST_NOW));
+    let first = Arc::new(TaskService::new(Arc::clone(&store), Arc::clone(&clock)));
+    let second = Arc::new(TaskService::new(store, clock));
     let resources: Vec<Arc<dyn Resource>> = vec![
         Arc::new(TasksResource::new(
             Arc::clone(&first),

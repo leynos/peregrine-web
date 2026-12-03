@@ -107,10 +107,11 @@ pub fn parse_task_path(path: &str) -> Result<TaskId, AdapterRejection> {
 pub fn project(id: TaskId, result: Result<TaskView, TaskError>) -> ResponseDraft {
     match result {
         Ok(view) => ResponseDraft::ok(Bytes::from(format!(
-            "task {}: {} (viewed by {})",
+            "task {}: {} (viewed by {}, as of {})",
             view.id(),
             view.title(),
             view.viewed_by().as_str(),
+            view.as_of(),
         ))),
         Err(TaskError::NotFound { .. }) => missing_task(id),
     }
