@@ -5,12 +5,14 @@
 //! supplies their implementations. This is axiom A1 of the hexagonal
 //! application case study, and the layering test enforces it structurally.
 
+pub mod annotations;
 pub mod clock;
 pub mod context;
 pub mod erased_ports;
 pub mod tasks;
 
 pub use self::{
+    annotations::{AnnotationService, AnnotationStore},
     clock::{Clock, Timestamp},
     context::{RequestContext, TenantId, UserId},
     erased_ports::DynTaskQueries,
