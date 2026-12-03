@@ -10,8 +10,7 @@ use std::{future::Future, sync::Arc};
 
 use super::{
     context::RequestContext,
-    store::StoreError,
-    tasks::{TaskId, TaskRepository},
+    tasks::{StoreError, TaskId, TaskRepository},
 };
 
 /// The driven port for annotation counts.

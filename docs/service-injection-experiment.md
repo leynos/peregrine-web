@@ -191,7 +191,28 @@ with every argument supplied, which compiles in
 `tests/service_injection.rs`. The fixture differs from those compiling call
 sites only by the omitted argument, and the reviewed baseline's first error
 line is the arity error `E0061`. The final contract run executes all ten
-fixtures and passes with the reviewed baselines.
+fixtures and passes with the reviewed baselines. Their undo controls were run
+separately and both reported
+`Expected test case to fail to compile, but it succeeded` for the mutated
+fixture, which is the paired-control result.
+
+### Negative controls for the runtime witnesses
+
+Each control was applied in the working tree, the named test was run, and the
+change was reverted. The observed failure is quoted.
+
+| Control                  | Mutation                                                       | Observed result                                                                                                                                                                                                     |
+| ------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Coverage reach           | Remove `Just(CaseClass::Anonymous)` from the class strategy    | `generator_covers_every_class` fails: "class Anonymous must appear in at least 5% of samples, got 0"                                                                                                                |
+| Rejection order (policy) | `resource_policy()` returns `Policy::Public`                   | `rejections_never_reach_the_injected_port` fails: "case anonymous on arm G must be denied for a missing identity"                                                                                                   |
+| Rejection order (port)   | Call the annotation port before `parse_task_path`              | The same test fails: "case malformed on arm G must not call the annotation port"                                                                                                                                    |
+| Injection identity       | Construct arm G with a decoy counting port over the same store | `each_arm_answers_through_its_own_injected_service` fails on the recorded dependency/address                                                                                                                        |
+| Property, arm E          | Arm E maps `NotFound` to 403                                   | `every_arm_matches_the_oracle` fails: arm 2 disagreed for `class=CrossTenant`, path `/tasks/1`                                                                                                                      |
+| Property, tenant check   | Skip the task use case's tenant comparison only                | Not detected at the HTTP boundary: the annotation use case independently checks the tenant, so the response is still 404. This records a defence-in-depth property of the repaired design, not a property-test gap. |
+| Property, tenant check   | Skip the tenant comparison in both use cases                   | The property fails: arm 0 disagreed for `class=CrossTenant`, path `/tasks/1`                                                                                                                                        |
+| Property, path grammar   | Accept a leading zero in `parse_task_path`                     | The property fails: arm 0 disagreed for `class=Malformed`, path `/tasks/02`                                                                                                                                         |
+
+_Table 9: Negative controls for the runtime witnesses._
 
 ## Dependency admission
 
@@ -235,7 +256,9 @@ type.
 | H   | 0             | 0             | 0                    | not applicable              |
 | E   | 0             | 0             | 0                    | not applicable              |
 
-_Table 4: S-driven arm commits; the shared commit carries the scenario._
+_Table 4: S-driven arm commits; the shared commit carries the scenario. The
+per-arm zero rows mean that no arm-specific commit exists: the shared 7 files
+and 17 sites apply to every arm equally and are not repeated in each row._
 
 Shared commit `4925145` (`S-driven/shared`): 7 files, 17 sites, 0 authored
 forwarding functions. The arm commits are empty and the ledger records zero.
@@ -503,7 +526,16 @@ on every primary measure in both scenarios and strictly better on at least one.
 `S-driven` ties at zero. In `S-driving`, generic wiring (the better of arms G
 and H on each measure) is no worse on forwarding functions (both zero) and on
 the diagnostic (both name the port trait), and it is strictly better once both
-shared commits are included: 8 files and 16 sites against arm E's 9 and 19.
+shared commits are included: 8 files and 17 sites against arm E's 9 and 19.
+
+Interpretation of the rule. The sentence admits two readings: a strict
+advantage in each scenario, or a strict advantage once across the scenarios.
+`S-driven` is fully shared and cannot differentiate the arms, so the first
+reading selects arm E and the second retains generic wiring. The decision above
+applies the second reading, which was the reading used when the measurement was
+recorded. This ambiguity in the pre-registered wording must be settled by the
+plan owner before 2.1.2 relies on the ADR; if the per-scenario reading is
+intended, arm E becomes the default and ADR 009 must be amended.
 
 Generic resource wiring is therefore the documented default:
 `TasksResource<S: ?Sized + TaskQueries, A: ?Sized + TaskAnnotations>`. Concrete

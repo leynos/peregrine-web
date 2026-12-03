@@ -291,6 +291,9 @@ pub async fn run_arms(case: &GeneratedCase) -> Vec<Normalized> {
             .map(|task| (TaskId::new(task.id), ANNOTATION_COUNT)),
     ));
     let annotations = Arc::new(AnnotationService::new(annotation_store, store));
+    let concrete_annotations: Arc<AnnotationService<MemoryAnnotations, MemoryTasks>> =
+        Arc::clone(&annotations);
+    let erased_annotations: Arc<dyn DynTaskAnnotations> = concrete_annotations;
     let resources: Vec<Arc<dyn Resource>> = vec![
         Arc::new(TasksResource::new(
             Arc::clone(&first),
@@ -300,13 +303,13 @@ pub async fn run_arms(case: &GeneratedCase) -> Vec<Normalized> {
         )),
         Arc::new(TasksResource::new(
             second as Arc<dyn DynTaskQueries>,
-            Arc::clone(&annotations),
+            Arc::clone(&erased_annotations),
             Arc::new(()),
             resource_policy(),
         )),
         Arc::new(ErasedTasksResource::new(
             first as Arc<dyn DynTaskQueries>,
-            Arc::clone(&annotations) as Arc<dyn DynTaskAnnotations>,
+            erased_annotations,
             Arc::new(()),
             resource_policy(),
         )),

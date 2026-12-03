@@ -44,8 +44,8 @@ pub(crate) fn check_agreement(
 /// that produced it.
 pub(crate) fn validate_rows(rows: &[OutcomeRow]) -> Result<(), DemonstrationError> {
     check_no_failures(rows)?;
-    check_arm_counts(rows)?;
-    check_case_coverage(rows)
+    check_case_coverage(rows)?;
+    check_arm_counts(rows)
 }
 
 /// Checks that no invocation recorded a failure.

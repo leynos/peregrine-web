@@ -120,10 +120,18 @@ on every primary measure in both scenarios and strictly better on at least one.
 `S-driven` tied at zero. In `S-driving`, generic wiring (the better of arms G
 and H on each measure) was no worse on forwarding functions (both zero) and on
 the missing-dependency diagnostic (both name the port trait), and it was
-strictly better once both shared commits were included: 8 files and 16 sites
+strictly better once both shared commits were included: 8 files and 17 sites
 against arm E's 9 and 19. The generic constructor's arity diagnostic names
 `TaskAnnotations` through its `A: ?Sized + TaskAnnotations + 'static` bound, so
 the diagnostic measure did not separate the arms as the plan anticipated.
+
+The rule's wording is ambiguous between "strictly better in each scenario" and
+"strictly better once across the scenarios". `S-driven` is fully shared and
+ties; the per-scenario reading would select arm E. This ADR applies the
+across-scenarios reading, which was the reading used when the decision was
+recorded. The plan owner must settle the ambiguity before 2.1.2; if the
+per-scenario reading is intended, this decision is superseded and arm E becomes
+the default.
 
 ## Consequences
 

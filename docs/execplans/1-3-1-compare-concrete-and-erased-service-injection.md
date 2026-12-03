@@ -189,24 +189,25 @@ the question tool was unavailable in this session, so it is recorded, not
 silently applied.
 
 Budget revision (2026-12-03, publication and assessment review). Re-running
-this section's counting commands at the final head gives 5,588 net code lines
-across 51 files (the 52-file budget still holds), 48 net configuration lines
-across 3 files, and 969 net documentation lines across 12 files. The completion
-measurement was 4,816/44; the publication repair and the assessment repair
-account for the difference. Earlier interim figures (5,265/49) predate the
-assessment repair, and the first 5,213/47 figure was miscomputed from a
-working-tree `git diff` that excluded new files; the plan's committed-diff
-command is authoritative. The `rust-src` line lives in `rust-toolchain.toml`,
-which this section's configuration command does not count, so configuration
-remains 48/3. The repair is contract work found by review: explicit storage
-failure, an enforced annotation tenant rule, failing-path tests for the
-composition root, an independent oracle and stronger table validation, and a
-deterministic `trybuild` environment. The arm comparison and the retained
-decision are unchanged. The question tool was attempted again at the assessment
-stage to put the overrun to the user and aborted without a prompt; the user's
-standing instruction to continue until completion or an intractable impasse
-remains the operative authority, and the measured realization is recorded here
-rather than silently applied.
+this section's counting commands at the final head gives 5,629 net code lines
+across 52 files (exactly the 52-file budget after the two test-support files
+adapted for main's warm-up change), 44 net configuration lines across 3 files,
+and 1,011 net documentation lines across 12 files. The completion measurement
+was 4,816/44; the publication repair and the assessment repair account for the
+difference. Earlier interim figures (5,265/49) predate the assessment repair,
+and the first 5,213/47 figure was miscomputed from a working-tree `git diff`
+that excluded new files; the plan's committed-diff command is authoritative. The
+`rust-src` line lives in `rust-toolchain.toml`, which this section's
+configuration command does not count, so configuration remains 48/3. The repair
+is contract work found by review: explicit storage failure, an enforced
+annotation tenant rule, failing-path tests for the composition root, an
+independent oracle and stronger table validation, and a deterministic
+`trybuild` environment. The arm comparison and the retained decision are
+unchanged. The question tool was attempted again at the assessment stage to put
+the overrun to the user and aborted without a prompt; the user's standing
+instruction to continue until completion or an intractable impasse remains the
+operative authority, and the measured realization is recorded here rather than
+silently applied.
 
 Budget rationale. The only comparable plan is
 `docs/execplans/1-1-3-compile-resource-policy-and-async-ownership-spike.md`.
@@ -325,7 +326,7 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
   (`4925145`), S-driving shared 1 and 2 (`71b7a87`, `f055ecd`), and arms G, E,
   and H (`c53b03f`, `38a8952`, `f32eadf`), each gated. The two
   missing-dependency fixtures (`0f5e41b`) complete `REQ-visible-deps`. The
-  pre-registered rule retains generic wiring: 8 files and 16 sites against arm
+  pre-registered rule retains generic wiring: 8 files and 17 sites against arm
   E's 9 and 19, with both diagnostics naming the port trait. H1 is revised:
   generic wiring removes forwarding functions and moves missing-dependency
   detection to compile time, but changes more files than every comparator.
@@ -598,11 +599,11 @@ records the retained boundary.
   secondary measures and comparator role counts are reported, the two later
   compile-fixture controls are linked, and the `EP-M2` checklist is consistent
   with the completion status. The budget record now uses the plan's own
-  committed-diff command: 5,588 net code lines across 51 files, configuration
-  48/3, documentation 969/12.
-- Budget: the code change is 5,588 net lines across 51 files against the 4,000
-  estimate and within the 52-file budget; configuration (48/3) and
-  documentation (969/12) are within their budgets. The completion measurement
+  committed-diff command: 5,629 net code lines across 52 files, configuration
+  44/3, documentation 1,011/12.
+- Budget: the code change is 5,629 net lines across 52 files against the 4,000
+  estimate and exactly at the 52-file budget; configuration (44/3) and
+  documentation (1,011/12) are within their budgets. The completion measurement
   before the review repairs was 4,816/44; the repairs' addition and the
   corrected counting are recorded under `Tolerances`, where the original
   deviation is also recorded.
@@ -1771,7 +1772,7 @@ closed without its ADR before `EP-M4`.
   of `EP-M2`, about 4,700 projected) under `Tolerances` and the decision log.
   No scope, obligation, or milestone change; the file budget is within limits.
 - 2026-12-03: completed `EP-M3` and `EP-M4`. The measurement retained generic
-  resource wiring (8 files and 16 sites against arm E's 9 and 19, with both
+  resource wiring (8 files and 17 sites against arm E's 9 and 19, with both
   diagnostics naming the port) and revised H1 (fewer forwarding layers and
   compile-time detection, but more files than every comparator). ADR 009, the
   design, ADR 004, ADR 007, the case study note, the spike ledger, the user and
@@ -1797,5 +1798,14 @@ closed without its ADR before `EP-M4`.
   dependency-inclusive; comparator role counts and secondary measures are
   reported; the two later fixture controls are linked; the `EP-M2` checkbox is
   consistent with completion; and the budget record uses the plan's
-  committed-diff command (5,588/51 code, 48/3 configuration, 969/12
+  committed-diff command (5,629/52 code, 44/3 configuration, 1,011/12
   documentation). No arm shape or decision changed.
+- 2026-12-03: applied the follow-up assessment. Arm H's witnesses and the
+  property now pass the annotation port through `dyn DynTaskAnnotations`, so
+  the reverse bridge is exercised; the table-validation tests start from the
+  complete demonstrated table; the specified negative controls were run and
+  recorded in ledger Table 9, including the finding that skipping only the task
+  tenant check is masked by the annotation use case's own check; G is reported
+  at 17 sites consistently; the decision rule's ambiguity and its two possible
+  outcomes are recorded; and the branch is rebased onto `b658af5` with the
+  service-injection warm-ups adapted to main's Make-target route.
