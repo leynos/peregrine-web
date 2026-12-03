@@ -1,0 +1,30 @@
+error[E0277]: `dyn Future<Output = Result<TaskView, TaskError>>` cannot be sent between threads safely
+  --> tests/ui/service_injection/fail/non_send_erased_port_future.rs:90:32
+   |
+90 |     let _future = require_send(service.view(&context, TaskId(7)));
+   |                   ------------ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `dyn Future<Output = Result<TaskView, TaskError>>` cannot be sent between threads safely
+   |                   |
+   |                   required by a bound introduced by this call
+   |
+   = help: the trait `Send` is not implemented for `dyn Future<Output = Result<TaskView, TaskError>>`
+   = note: required for `boxed::BoxRaw<dyn Future<Output = Result<TaskView, TaskError>>>` to implement `Send`
+note: required because it appears within the type `Box<dyn Future<Output = Result<TaskView, TaskError>>>`
+  --> $RUST/alloc/src/boxed.rs
+   |
+   | pub struct Box<
+   |            ^^^
+note: required because it appears within the type `Pin<Box<dyn Future<Output = Result<TaskView, TaskError>>>>`
+  --> $RUST/core/src/pin.rs
+   |
+   | pub struct Pin<Ptr> {
+   |            ^^^
+note: required by a bound in `require_send`
+  --> tests/ui/service_injection/fail/non_send_erased_port_future.rs:82:20
+   |
+82 | fn require_send<T: Send>(value: T) -> T { value }
+   |                    ^^^^ required by this bound in `require_send`
+help: consider removing this method call, as the receiver has type `ErasedService` and `ErasedService: Send` trivially holds
+   |
+90 -     let _future = require_send(service.view(&context, TaskId(7)));
+90 +     let _future = require_send(service);
+   |

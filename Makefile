@@ -7,7 +7,7 @@ MDTABLEFIX ?= mdtablefix
 MDTABLEFIX_SELECT = --git --include-untracked
 MDTABLEFIX_RULES = --wrap --renumber --breaks --ellipsis --fences
 
-.PHONY: help all clean test prepare-nested-builds prepare-ownership-contract prepare-resource-policy-example act-validation act-contract-smoke whitaker-driver-integration build release package coverage \
+.PHONY: help all clean test prepare-nested-builds prepare-ownership-contract prepare-resource-policy-example prepare-service-injection-contract prepare-service-injection-example act-validation act-contract-smoke whitaker-driver-integration build release package coverage \
   lint lint-clippy lint-whitaker fmt check-fmt markdownlint spelling nixie \
   audit rust-audit install-build-tools check-build-tools check-nextest-version check-build-target-flags check-coverage-tools
 
@@ -98,7 +98,7 @@ check-nextest-version: ## Fail when the installed cargo-nextest is older than th
 		if [ "$$(printf '%s\n%s\n' "$(NEXTEST_MIN_VERSION)" "$(NEXTEST_VERSION)" | sort -V | head -n1)" != "$(NEXTEST_MIN_VERSION)" ]; then \
 			echo "cargo-nextest $(NEXTEST_VERSION) is older than $(NEXTEST_MIN_VERSION); upgrade it (cargo binstall cargo-nextest)" >&2; exit 1; fi;; esac
 
-# Pay for the nested builds that two test binaries start inside their own timed
+# Pay for the nested builds that four test binaries start inside their own timed
 # bodies, with no wall-clock cap: on a saturated host the wait for a compile
 # slot can outlast any fixed allowance, and the CI job ceiling and the nextest
 # `global-timeout` bound the run instead. `make test` adds the development flags
@@ -117,7 +117,15 @@ prepare-resource-policy-example: ## Warm the example the resource-policy test ru
 	$(CARGO) fetch --locked --target "$${CARGO_BUILD_TARGET:-host-tuple}"
 	$(WARMUP_ENV) $(CARGO) build --frozen --example resource_policy_spike $(BUILD_JOBS)
 
-prepare-nested-builds: prepare-ownership-contract prepare-resource-policy-example ## Warm every nested build the tests start
+prepare-service-injection-contract: ## Warm the service-injection trybuild fixtures
+	$(CARGO) fetch --locked --target "$${CARGO_BUILD_TARGET:-host-tuple}"
+	$(WARMUP_ENV) $(CARGO) test --frozen --test service_injection_contract $(BUILD_JOBS)
+
+prepare-service-injection-example: ## Warm the service-injection example
+	$(CARGO) fetch --locked --target "$${CARGO_BUILD_TARGET:-host-tuple}"
+	$(WARMUP_ENV) $(CARGO) build --frozen --example service_injection $(BUILD_JOBS)
+
+prepare-nested-builds: prepare-ownership-contract prepare-resource-policy-example prepare-service-injection-contract prepare-service-injection-example ## Warm every nested build the tests start
 
 # `make test` always warms under its own flags, whatever the caller's
 # environment says: only a delegated nextest setup script inherits the caller's.

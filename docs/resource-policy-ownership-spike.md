@@ -11,6 +11,11 @@ The specimen is exported as `peregrine_web::spike` so compile fixtures exercise
 the real library surface. It is not a framework, router, server, or
 authorization provider, and nothing here promises a stable interface.
 
+The follow-on [service-injection experiment](service-injection-experiment.md)
+builds on this seam to compare how a resource holds an application service; its
+result is retained in [ADR 009](adrs/adr-0009-resource-service-storage.md).
+This ledger remains the record for the 1.1.3 questions and their witnesses.
+
 ## Scope
 
 The specimen answers four bounded questions:
