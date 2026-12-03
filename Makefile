@@ -111,11 +111,11 @@ WARMUP_ENV = $(if $(NESTED_WARMUP_INHERIT),,RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS
 
 prepare-ownership-contract: ## Warm the trybuild fixtures the ownership contract compiles
 	$(CARGO) fetch --locked --target "$${CARGO_BUILD_TARGET:-host-tuple}"
-	$(WARMUP_ENV) $(CARGO) test --frozen --test ownership_contract
+	$(WARMUP_ENV) $(CARGO) test --frozen --test ownership_contract $(BUILD_JOBS)
 
 prepare-resource-policy-example: ## Warm the example the resource-policy test runs
 	$(CARGO) fetch --locked --target "$${CARGO_BUILD_TARGET:-host-tuple}"
-	$(WARMUP_ENV) $(CARGO) build --frozen --example resource_policy_spike
+	$(WARMUP_ENV) $(CARGO) build --frozen --example resource_policy_spike $(BUILD_JOBS)
 
 prepare-nested-builds: prepare-ownership-contract prepare-resource-policy-example ## Warm every nested build the tests start
 
