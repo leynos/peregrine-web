@@ -78,7 +78,7 @@ build: target/debug/$(TARGET) ## Build debug binary
 release: ## Build the production release artefact with LLVM and the platform linker
 	$(PRODUCTION_ENV) $(CARGO) build $(BUILD_JOBS) --release
 
-package: ## Build and verify a publishable Cargo package with LLVM
+package: ## Build and verify a Cargo package archive with LLVM
 	$(PRODUCTION_ENV) $(CARGO) package --locked $(PACKAGE_FLAGS)
 
 all: ## Perform every commit gate sequentially, even with make -j

@@ -219,10 +219,10 @@ shares this verification with Make preflight through
 assigned `RUSTFLAGS` replaces them all, so the Makefile restates both flags in
 `DEV_RUST_FLAGS` for targets that assign `RUSTFLAGS`, appending them to any
 inherited caller flags (including setup-rust's CI value). Use `make release`
-for a production build and `make package` for a verified, publishable Cargo
-archive. Both commands assign `RELEASE_RUST_FLAGS`, select LLVM for the dev and
-release profiles, clear inherited encoded Rust flags, and select Clang directly
-on native x86_64 GNU Linux. The package includes `.cargo/config.toml`; its
+for a production build and `make package` for a verified Cargo archive. Both
+commands assign `RELEASE_RUST_FLAGS`, select LLVM for the dev and release
+profiles, clear inherited encoded Rust flags, and select Clang directly on
+native x86_64 GNU Linux. The package includes `.cargo/config.toml`; its
 verification build therefore needs the same explicit production route. Direct
 `cargo build --release` and `cargo package` still inherit Cargo's development
 `rustflags` and are not production routes. Coverage assigns its own flags,
