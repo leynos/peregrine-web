@@ -44,12 +44,13 @@ use service_injection_fixtures::{
     sample_store,
     status_and_body,
     store_without_sample_task,
+    test_annotations,
 };
 use service_injection_specimen::{
-    application::{DynTaskQueries, Task, TaskId, TaskService, TenantId},
+    application::{AnnotationService, DynTaskQueries, Task, TaskId, TaskService, TenantId},
     composition::{OutcomeRow, demonstrate},
     http_adapter::{ErasedTasksResource, TasksResource},
-    outbound::{FixedClock, MemoryTasks},
+    outbound::{FixedClock, MemoryAnnotations, MemoryTasks},
 };
 
 /// The observable shape a rejected request must take.
@@ -84,8 +85,12 @@ fn runner() -> ResourceRunner { ResourceRunner::with_enforcer(Arc::new(PermitAut
 /// Asserts at compile time that every resource shape meets the router's bounds.
 #[test]
 fn every_resource_shape_is_send_sync_static() {
-    assert_send_sync_static::<TasksResource<TaskService<MemoryTasks, FixedClock>>>();
-    assert_send_sync_static::<TasksResource<dyn DynTaskQueries>>();
+    assert_send_sync_static::<
+        TasksResource<TaskService<MemoryTasks, FixedClock>, AnnotationService<MemoryAnnotations>>,
+    >();
+    assert_send_sync_static::<
+        TasksResource<dyn DynTaskQueries, AnnotationService<MemoryAnnotations>>,
+    >();
     assert_send_sync_static::<ErasedTasksResource>();
 }
 
@@ -179,8 +184,9 @@ async fn each_arm_answers_through_its_own_injected_service() {
     let globex_port = counting_port(&globex_store);
     let acme_dependency = AllocationId::of(&acme_port);
     let globex_dependency = AllocationId::of(&globex_port);
-    let acme_resource = generic_resource(&acme_port);
-    let globex_resource = generic_over_erased_resource(&globex_port);
+    let annotations = test_annotations();
+    let acme_resource = generic_resource(&acme_port, &annotations);
+    let globex_resource = generic_over_erased_resource(&globex_port, &annotations);
     let before_acme = acme_resource.observation();
     let before_globex = globex_resource.observation();
     let registrations = [
@@ -246,8 +252,11 @@ async fn cross_tenant_and_missing_are_byte_identical(#[case] arm: &str) {
     let runner = runner();
     let present_port = counting_port(&sample_store());
     let absent_port = counting_port(&store_without_sample_task());
-    let cross_registration = register_get(&runner, named_resource(arm, &present_port));
-    let missing_registration = register_get(&runner, named_resource(arm, &absent_port));
+    let annotations = test_annotations();
+    let cross_registration =
+        register_get(&runner, named_resource(arm, &present_port, &annotations));
+    let missing_registration =
+        register_get(&runner, named_resource(arm, &absent_port, &annotations));
     let cross = invoke_one(&runner, &cross_registration, Some("globex:bob"), "/tasks/7").await;
     let missing = invoke_one(
         &runner,

@@ -213,7 +213,7 @@ fn register_arms(
     runner: &ResourceRunner,
 ) -> Result<Vec<(&'static str, RegisteredResource)>, DemonstrationError> {
     let store = Arc::new(sample_store());
-    let _annotations = Arc::new(AnnotationService::new(Arc::new(sample_annotations())));
+    let annotations = Arc::new(AnnotationService::new(Arc::new(sample_annotations())));
     let clock = Arc::new(FixedClock::new(Timestamp::new(AS_OF_SECONDS)));
     let first = Arc::new(TaskService::new(Arc::clone(&store), Arc::clone(&clock)));
     let second = Arc::new(TaskService::new(store, clock));
@@ -228,6 +228,7 @@ fn register_arms(
             "G",
             Arc::new(TasksResource::new(
                 Arc::clone(&first),
+                Arc::clone(&annotations),
                 Arc::new(()),
                 resource_policy(),
             )),
@@ -236,6 +237,7 @@ fn register_arms(
             "H",
             Arc::new(TasksResource::new(
                 erased_second,
+                Arc::clone(&annotations),
                 Arc::new(()),
                 resource_policy(),
             )),

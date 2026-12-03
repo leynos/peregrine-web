@@ -5,11 +5,6 @@
 //! The port still receives the context so a later implementation can apply its
 //! own policy.
 
-#![expect(
-    dead_code,
-    reason = "the arm commits that follow are this module's first consumers"
-)]
-
 use std::{future::Future, sync::Arc};
 
 use super::{context::RequestContext, tasks::TaskId};

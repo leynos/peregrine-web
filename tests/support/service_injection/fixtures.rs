@@ -49,6 +49,7 @@ use peregrine_web::spike::{
 
 use crate::service_injection_specimen::{
     application::{
+        AnnotationService,
         DynTaskQueries,
         RequestContext,
         Task,
@@ -61,7 +62,7 @@ use crate::service_injection_specimen::{
         Timestamp,
     },
     http_adapter::{ErasedTasksResource, TasksResource, resource_policy},
-    outbound::{FixedClock, MemoryTasks},
+    outbound::{FixedClock, MemoryAnnotations, MemoryTasks},
 };
 
 /// The tenant that owns the suite's sample task.
@@ -157,11 +158,21 @@ pub fn counting_port(store: &Arc<MemoryTasks>) -> Arc<CountingQueries> {
     CountingQueries::new(Arc::new(TaskService::new(Arc::clone(store), clock)))
 }
 
+/// Builds the annotation service the named suites inject.
+#[must_use]
+pub fn test_annotations() -> Arc<AnnotationService<MemoryAnnotations>> {
+    Arc::new(AnnotationService::new(Arc::new(MemoryAnnotations::new([]))))
+}
+
 /// Builds the generic arm (G) over a counting port.
 #[must_use]
-pub fn generic_resource(port: &Arc<CountingQueries>) -> Arc<dyn Resource> {
+pub fn generic_resource(
+    port: &Arc<CountingQueries>,
+    annotations: &Arc<AnnotationService<MemoryAnnotations>>,
+) -> Arc<dyn Resource> {
     Arc::new(TasksResource::new(
         Arc::clone(port),
+        Arc::clone(annotations),
         Arc::new(()),
         resource_policy(),
     ))
@@ -169,17 +180,28 @@ pub fn generic_resource(port: &Arc<CountingQueries>) -> Arc<dyn Resource> {
 
 /// Builds the generic-over-erased arm (H) over a counting port.
 #[must_use]
-pub fn generic_over_erased_resource(port: &Arc<CountingQueries>) -> Arc<dyn Resource> {
+pub fn generic_over_erased_resource(
+    port: &Arc<CountingQueries>,
+    annotations: &Arc<AnnotationService<MemoryAnnotations>>,
+) -> Arc<dyn Resource> {
     // Bind the concrete clone first so the unsizing coercion applies to the
     // value rather than being pushed into `Arc::clone`'s type parameter.
     let concrete: Arc<CountingQueries> = Arc::clone(port);
     let erased: Arc<dyn DynTaskQueries> = concrete;
-    Arc::new(TasksResource::new(erased, Arc::new(()), resource_policy()))
+    Arc::new(TasksResource::new(
+        erased,
+        Arc::clone(annotations),
+        Arc::new(()),
+        resource_policy(),
+    ))
 }
 
 /// Builds the erased arm (E) over a counting port.
 #[must_use]
-pub fn erased_resource(port: &Arc<CountingQueries>) -> Arc<dyn Resource> {
+pub fn erased_resource(
+    port: &Arc<CountingQueries>,
+    _annotations: &Arc<AnnotationService<MemoryAnnotations>>,
+) -> Arc<dyn Resource> {
     let concrete: Arc<CountingQueries> = Arc::clone(port);
     let erased: Arc<dyn DynTaskQueries> = concrete;
     Arc::new(ErasedTasksResource::new(
@@ -195,11 +217,15 @@ pub fn erased_resource(port: &Arc<CountingQueries>) -> Arc<dyn Resource> {
 ///
 /// Panics when `name` is not one of `G`, `H`, or `E`.
 #[must_use]
-pub fn named_resource(name: &str, port: &Arc<CountingQueries>) -> Arc<dyn Resource> {
+pub fn named_resource(
+    name: &str,
+    port: &Arc<CountingQueries>,
+    annotations: &Arc<AnnotationService<MemoryAnnotations>>,
+) -> Arc<dyn Resource> {
     match name {
-        "G" => generic_resource(port),
-        "H" => generic_over_erased_resource(port),
-        "E" => erased_resource(port),
+        "G" => generic_resource(port, annotations),
+        "H" => generic_over_erased_resource(port, annotations),
+        "E" => erased_resource(port, annotations),
         other => panic!("unknown arm {other}"),
     }
 }
@@ -244,14 +270,15 @@ pub fn counting_arms(runner: &ResourceRunner, store: &Arc<MemoryTasks>) -> Vec<C
         counting_port(store),
         counting_port(store),
     ];
+    let annotations = test_annotations();
     let resources: [(&'static str, Arc<dyn Resource>, &Arc<CountingQueries>); 3] = [
-        ("G", generic_resource(&generic), &generic),
+        ("G", generic_resource(&generic, &annotations), &generic),
         (
             "H",
-            generic_over_erased_resource(&over_erased),
+            generic_over_erased_resource(&over_erased, &annotations),
             &over_erased,
         ),
-        ("E", erased_resource(&erased), &erased),
+        ("E", erased_resource(&erased, &annotations), &erased),
     ];
     resources
         .into_iter()

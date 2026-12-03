@@ -3,11 +3,6 @@
 //! The specimen needs a deterministic count per task, not a mutable annotation
 //! model. Roadmap 1.3.2 owns mutation and unit-of-work semantics.
 
-#![expect(
-    dead_code,
-    reason = "the arm commits that follow are this module's first consumers"
-)]
-
 use std::{collections::BTreeMap, future};
 
 use super::super::application::{AnnotationStore, TaskId};
