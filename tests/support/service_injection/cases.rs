@@ -230,13 +230,13 @@ pub async fn run_arms(case: &GeneratedCase) -> Vec<Normalized> {
     ));
     let clock = Arc::new(FixedClock::new(TEST_NOW));
     let first = Arc::new(TaskService::new(Arc::clone(&store), Arc::clone(&clock)));
-    let second = Arc::new(TaskService::new(store, clock));
+    let second = Arc::new(TaskService::new(Arc::clone(&store), clock));
     let annotation_store = Arc::new(MemoryAnnotations::new(
         case.tasks
             .iter()
             .map(|task| (TaskId::new(task.id), ANNOTATION_COUNT)),
     ));
-    let annotations = Arc::new(AnnotationService::new(annotation_store));
+    let annotations = Arc::new(AnnotationService::new(annotation_store, store));
     let resources: Vec<Arc<dyn Resource>> = vec![
         Arc::new(TasksResource::new(
             Arc::clone(&first),

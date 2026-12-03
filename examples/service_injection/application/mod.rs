@@ -9,12 +9,14 @@ pub mod annotations;
 pub mod clock;
 pub mod context;
 pub mod erased_ports;
+pub mod store;
 pub mod tasks;
 
 pub use self::{
-    annotations::{AnnotationService, AnnotationStore, TaskAnnotations},
+    annotations::{AnnotationError, AnnotationService, AnnotationStore, TaskAnnotations},
     clock::{Clock, Timestamp},
     context::{RequestContext, TenantId, UserId},
     erased_ports::{DynTaskAnnotations, DynTaskQueries},
+    store::StoreError,
     tasks::{Task, TaskError, TaskId, TaskQueries, TaskRepository, TaskService, TaskView},
 };

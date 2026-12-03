@@ -187,6 +187,17 @@ planned verification. The proposed budget revision could not be put to the user
 because the question tool was unavailable in this session, so it is recorded,
 not silently applied.
 
+Budget revision (2026-12-03, publication review). The review repair adds 385
+net code lines across 3 new files (`application/store.rs`,
+`composition/validation.rs`, and `service_injection_failures.rs`) plus edits to
+15 existing files, for 5,213 net lines across 47 files. Configuration gains one
+line and one file for the `rust-src` component (49 net/4 files), and
+documentation becomes 922 net lines across 12 files (approved 1,400/16). The
+repair is contract work found by publication review: explicit storage failure,
+an enforced annotation tenant rule, failing-path tests for the composition
+root, and a deterministic `trybuild` environment. The arm comparison and the
+retained decision are unchanged.
+
 Budget rationale. The only comparable plan is
 `docs/execplans/1-1-3-compile-resource-policy-and-async-ownership-spike.md`.
 Its implementation commit `0155d04` changed 52 code files (+6,402/−135), 4
@@ -554,9 +565,20 @@ records the retained boundary.
 - Residual gaps: E1 exercises one read use case; mutation, unit of work, and a
   non-HTTP driver remain in 1.3.2. The pass fixtures and port shapes are fixed
   for 2.1.2's dual-checker rerun.
-- Budget: the code change is 4,816 net lines across 44 files against the 4,000
-  estimate; configuration and documentation are within their budgets. The
-  deviation is recorded under `Tolerances`.
+- Review repair (post-publication): the driven read ports now return
+  `Result<_, StoreError>` instead of hiding storage failure as absence or a
+  zero count, and the HTTP adapter answers 503 for an outage. The annotation
+  use case now takes the task repository and re-applies the tenant rule, so the
+  context it receives is enforced. The repair also adds failing-path tests for
+  the composition root's agreement and table validation, and pins the
+  `rust-src` toolchain component so `trybuild` diagnostics match between a
+  developer host and CI. The measured arm comparison and the retained decision
+  are unchanged.
+- Budget: the code change is 5,213 net lines across 47 files against the 4,000
+  estimate; configuration (49/4) and documentation (922/12) are within their
+  budgets. The completion measurement before the review repair was 4,816/44;
+  the repair's addition is recorded under `Tolerances`, where the original
+  deviation is also recorded.
 - Lessons for the plan format: a per-arm measurement needs a gate-clean staging
   strategy for a shared port before its first consumer; pre-register how to
   make a constructor-arity diagnostic unambiguous (supply only the retained
@@ -1732,3 +1754,12 @@ closed without its ADR before `EP-M4`.
   markers into their final trailer blocks and updated the identifiers in the
   measurement tables. Content and counts are unchanged; no published commit was
   rewritten.
+- 2026-12-03: applied the publication review's contract repair. Driven read
+  ports became explicitly fallible (`Result<_, StoreError>`), the annotation
+  use case re-applies the task tenant rule, the HTTP adapter maps a storage
+  outage to 503, the composition root's agreement and table checks gained
+  failing-path tests, and `rust-src` became a pinned component so `trybuild`
+  baselines render identically in CI. Two reviewed `.stderr` baselines were
+  regenerated for the added type parameter and re-export. Arm shapes, measures,
+  and the retained decision are unchanged; the measured budget delta is
+  recorded under `Tolerances`.

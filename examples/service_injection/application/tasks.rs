@@ -10,6 +10,7 @@ use std::{fmt, future::Future, sync::Arc};
 use super::{
     clock::{Clock, Timestamp},
     context::{RequestContext, TenantId, UserId},
+    store::StoreError,
 };
 
 /// A task identifier.
@@ -115,6 +116,9 @@ pub enum TaskError {
         /// The identifier the caller asked for.
         id: TaskId,
     },
+    /// The task store could not be read.
+    #[error("storage is unavailable")]
+    Unavailable,
 }
 
 /// The driven port for task storage.
@@ -124,7 +128,10 @@ pub enum TaskError {
 /// authorization rule.
 pub trait TaskRepository: Send + Sync {
     /// Finds one stored task by identifier.
-    fn find(&self, id: TaskId) -> impl Future<Output = Option<Task>> + Send;
+    ///
+    /// Absence is `Ok(None)`. A store that cannot answer reports
+    /// [`StoreError`] rather than disguising the failure as absence.
+    fn find(&self, id: TaskId) -> impl Future<Output = Result<Option<Task>, StoreError>> + Send;
 }
 
 /// The native driving port for task queries.
@@ -163,13 +170,14 @@ impl<R: TaskRepository, C: Clock> TaskQueries for TaskService<R, C> {
         async move {
             let as_of = clock.now().await;
             match repository.find(id).await {
-                Some(task) if task.tenant() == context.tenant() => Ok(TaskView::new(
+                Ok(Some(task)) if task.tenant() == context.tenant() => Ok(TaskView::new(
                     task.id(),
                     task.title(),
                     context.user().clone(),
                     as_of,
                 )),
-                Some(_) | None => Err(TaskError::NotFound { id }),
+                Ok(Some(_) | None) => Err(TaskError::NotFound { id }),
+                Err(StoreError) => Err(TaskError::Unavailable),
             }
         }
     }

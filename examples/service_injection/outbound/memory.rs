@@ -6,7 +6,7 @@
 
 use std::{collections::BTreeMap, future};
 
-use super::super::application::{Task, TaskId, TaskRepository};
+use super::super::application::{StoreError, Task, TaskId, TaskRepository};
 
 /// An immutable in-memory task store.
 pub struct MemoryTasks {
@@ -26,7 +26,14 @@ impl MemoryTasks {
 
 impl TaskRepository for MemoryTasks {
     /// Finds one stored task without applying tenant policy.
-    fn find(&self, id: TaskId) -> impl std::future::Future<Output = Option<Task>> + Send {
-        future::ready(self.tasks.get(&id).cloned())
+    ///
+    /// An immutable in-memory map cannot fail to answer, so absence is the only
+    /// non-success result this adapter produces. The port keeps failure
+    /// explicit for adapters whose reads can fail.
+    fn find(
+        &self,
+        id: TaskId,
+    ) -> impl std::future::Future<Output = Result<Option<Task>, StoreError>> + Send {
+        future::ready(Ok(self.tasks.get(&id).cloned()))
     }
 }

@@ -449,7 +449,10 @@ object usable where the native port is required. `Send` appears in the native
 returns, the alias, both bridges, and the responder future that `async-trait`
 boxes. A non-generic `ErasedTasksResource` over `Arc<dyn …>` remains permitted
 where an application needs an object-safe constructor; ADR 009 records why the
-generic form is the default.
+generic form is the default. Driven read ports report storage failure
+explicitly as `Result<_, StoreError>` rather than as absence or a zero count,
+and the annotation use case re-applies the task tenant rule, so the context it
+receives is enforced rather than decorative.
 
 Verified identity is distinct from request facts. The HTTP adapter explicitly
 constructs the application's own context; correlation and untrusted tenant
