@@ -12,7 +12,7 @@ pub mod erased_ports;
 pub mod tasks;
 
 pub use self::{
-    annotations::{AnnotationService, AnnotationStore},
+    annotations::{AnnotationService, AnnotationStore, TaskAnnotations},
     clock::{Clock, Timestamp},
     context::{RequestContext, TenantId, UserId},
     erased_ports::DynTaskQueries,

@@ -34,7 +34,7 @@ use peregrine_web::spike::{
 };
 
 use crate::{
-    service_injection_fixtures::{PermitAuthenticated, TEST_NOW, register_get},
+    service_injection_fixtures::{PermitAuthenticated, TEST_NOW, register_get, test_annotations},
     service_injection_specimen::{
         application::{DynTaskQueries, Task, TaskId, TaskService, TenantId},
         http_adapter::{ErasedTasksResource, TasksResource, resource_policy},
@@ -223,14 +223,17 @@ pub async fn run_arms(case: &GeneratedCase) -> Vec<Normalized> {
     let clock = Arc::new(FixedClock::new(TEST_NOW));
     let first = Arc::new(TaskService::new(Arc::clone(&store), Arc::clone(&clock)));
     let second = Arc::new(TaskService::new(store, clock));
+    let annotations = test_annotations();
     let resources: Vec<Arc<dyn Resource>> = vec![
         Arc::new(TasksResource::new(
             Arc::clone(&first),
+            Arc::clone(&annotations),
             Arc::new(()),
             resource_policy(),
         )),
         Arc::new(TasksResource::new(
             second as Arc<dyn DynTaskQueries>,
+            Arc::clone(&annotations),
             Arc::new(()),
             resource_policy(),
         )),

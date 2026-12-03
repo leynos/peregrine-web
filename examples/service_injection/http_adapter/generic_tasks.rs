@@ -1,8 +1,9 @@
 //! The generic resource over the native query port (arms G and H).
 //!
 //! One resource type serves both a concrete service (`S = TaskService<_>`) and
-//! the erased object (`S = dyn DynTaskQueries`). Only the constructor argument
-//! and its type parameter differ, so the two arms share every other decision.
+//! the erased object (`S = dyn DynTaskQueries`), and a native or erased
+//! annotation port (`A`). Only the constructor arguments and type parameters
+//! differ, so the two arms share every other decision.
 
 use std::sync::Arc;
 
@@ -19,24 +20,32 @@ use peregrine_web::spike::{
     ResponseDraft,
 };
 
-use super::{super::application::TaskQueries, application_context, parse_task_path, project};
+use super::{
+    super::application::{TaskAnnotations, TaskQueries},
+    application_context,
+    parse_task_path,
+    project,
+};
 
-/// A resource that owns one task-query service.
-pub struct TasksResource<S: ?Sized> {
+/// A resource that owns one task-query service and one annotation port.
+pub struct TasksResource<S: ?Sized, A: ?Sized> {
     /// The application service this resource owns.
     tasks: Arc<S>,
+    /// The annotation port this resource owns.
+    annotations: Arc<A>,
     /// A per-resource allocation used for observations.
     state: Arc<()>,
     /// The policy this resource declares.
     policy: Policy,
 }
 
-impl<S: ?Sized + TaskQueries + 'static> TasksResource<S> {
-    /// Creates a resource over one application service.
+impl<S: ?Sized + TaskQueries + 'static, A: ?Sized + TaskAnnotations + 'static> TasksResource<S, A> {
+    /// Creates a resource over one application service and one annotation port.
     #[must_use]
-    pub const fn new(tasks: Arc<S>, state: Arc<()>, policy: Policy) -> Self {
+    pub const fn new(tasks: Arc<S>, annotations: Arc<A>, state: Arc<()>, policy: Policy) -> Self {
         Self {
             tasks,
+            annotations,
             state,
             policy,
         }
@@ -44,7 +53,9 @@ impl<S: ?Sized + TaskQueries + 'static> TasksResource<S> {
 }
 
 #[async_trait]
-impl<S: ?Sized + TaskQueries + 'static> Resource for TasksResource<S> {
+impl<S: ?Sized + TaskQueries + 'static, A: ?Sized + TaskAnnotations + 'static> Resource
+    for TasksResource<S, A>
+{
     /// Returns the policy captured when the resource was constructed.
     fn policy(&self, _method: Method) -> &Policy { &self.policy }
 
@@ -71,6 +82,8 @@ impl<S: ?Sized + TaskQueries + 'static> Resource for TasksResource<S> {
             Ok(id) => id,
             Err(rejection) => return Ok(rejection.response()),
         };
-        Ok(project(id, self.tasks.view(&context, id).await))
+        let result = self.tasks.view(&context, id).await;
+        let _count = self.annotations.count(&context, id).await;
+        Ok(project(id, result))
     }
 }
