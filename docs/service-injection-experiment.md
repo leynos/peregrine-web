@@ -204,17 +204,74 @@ plan can absorb them. Q-INSTA remains open only for 1.2.1's own contract test.
 
 ## Measurements
 
-The specimen file tree is frozen at the end of `EP-M2` and listed here.
-
-To be recorded at `EP-M3`.
+The counting rules are those in
+[Pre-registered measures](#pre-registered-measures). Files are counted under
+`examples/service_injection/`; sites are distinct items (type definitions, impl
+blocks, free functions, constructor call sites) in the same diffs; a forwarding
+function is an application-authored pass-through on the responder-to-use-case
+path. Test and snapshot updates are named where they accompany a commit but are
+outside the file measure. The missing-dependency fixtures are an evidence
+commit, not an arm wiring commit.
 
 ### `S-driven`
 
-To be recorded at `EP-M3`.
+The scenario adds the driven clock port, makes `TaskService<R, C>`, and adds
+`TaskView::as_of`. The whole change is shared: every arm uses the same service
+type.
+
+| Arm | Files changed | Sites changed | Forwarding functions | Diagnostic names dependency |
+| --- | ------------- | ------------- | -------------------- | --------------------------- |
+| G   | 0             | 0             | 0                    | not applicable              |
+| H   | 0             | 0             | 0                    | not applicable              |
+| E   | 0             | 0             | 0                    | not applicable              |
+
+_Table 4: S-driven arm commits; the shared commit carries the scenario._
+
+Shared commit `eae2f07` (`S-driven/shared`): 7 files, 17 sites, 0 authored
+forwarding functions. The arm commits are empty and the ledger records zero.
+The missing-dependency diagnostic does not apply: no arm constructor gains a
+clock argument, because the use case calls the driven port.
 
 ### `S-driving`
 
-To be recorded at `EP-M3`.
+The scenario adds the driving annotation port. Shared commit `eea56f3` declares
+the ports, service, and store; the arm commits wire one storage shape each;
+shared commit `fba3f02` makes the count part of every arm's response.
+
+| Commit    | Role     | Files changed | Sites changed | Forwarding functions | Diagnostic names dependency |
+| --------- | -------- | ------------- | ------------- | -------------------- | --------------------------- |
+| `eea56f3` | Shared 1 | 5             | 12            | 0                    | not applicable              |
+| `a2ea702` | G        | 5             | 5             | 0                    | yes                         |
+| `0bbd7ab` | E        | 4             | 7             | 0                    | yes                         |
+| `91465b8` | H        | 2             | 2             | 0                    | yes (arm G's constructor)   |
+| `fba3f02` | Shared 2 | 3             | 3             | 0                    | not applicable              |
+
+_Table 5: S-driving change surface by commit._
+
+The G commit's five files include both annotation modules (removing the
+temporary `dead_code` expectations staged with the shared commit) and
+`application/mod.rs` (re-exporting `TaskAnnotations`). Both are staging
+artefacts of adding a shared port before its first consumer, so its site count
+excludes the removed attributes.
+
+| Arm | Shared + arm files | Shared + arm sites | Forwarding functions | Diagnostic names dependency  |
+| --- | ------------------ | ------------------ | -------------------- | ---------------------------- |
+| G   | 8                  | 17                 | 0                    | yes                          |
+| H   | 9                  | 16                 | 0                    | yes (shares G's constructor) |
+| E   | 9                  | 19                 | 0                    | yes                          |
+
+_Table 6: S-driving union per arm (both shared commits plus the arm commit)._
+
+The arm-level counts in Table 5 are the pre-registered attribution; Table 6 is
+the comparison the decision rule uses, because it counts the files a reader
+following that arm would touch, including both shared commits.
+
+The operational diagnostic rule counts the text from the first `error[` line to
+the next `error` line. The generic baseline's `E0061` block names
+`TaskAnnotations` through the constructor's
+`A: ?Sized + TaskAnnotations + 'static` bound; the erased baseline names
+`DynTaskAnnotations` in the parameter type. Both arms therefore answer "yes" on
+primary measure 4.
 
 ## Comparators
 
@@ -383,11 +440,44 @@ Sources checked on 2026-12-03:
 
 ## Decision
 
-To be recorded at `EP-M4`.
+The pre-registered rule retains generic wiring when it is no worse than arm E
+on every primary measure in both scenarios and strictly better on at least one.
+`S-driven` ties at zero. In `S-driving`, generic wiring (the better of arms G
+and H on each measure) is no worse on forwarding functions (both zero) and on
+the diagnostic (both name the port trait), and it is strictly better once both
+shared commits are included: 8 files and 16 sites against arm E's 9 and 19.
+
+Generic resource wiring is therefore the documented default:
+`TasksResource<S: ?Sized + TaskQueries, A: ?Sized + TaskAnnotations>`. Concrete
+storage (arm G) avoids allocation and the forward bridge; the dyn instantiation
+(arm H) keeps the substitution seam. Arm E remains permitted where an
+application needs an object-safe, non-generic constructor, but it is not the
+default. No service container, locator, universal context, or request-time
+lookup is involved.
 
 ## H1 verdict
 
-To be recorded at `EP-M4`.
+The retained generic wiring changes 8 files and authors 0 forwarding functions.
+The comparator role lists were fixed before counting; the pinned-source counts
+are observed, not normalized.
+
+| Comparator                        | Files changed | Forwarding functions | Missing-dependency detection | Verdict against the retained arm |
+| --------------------------------- | ------------- | -------------------- | ---------------------------- | -------------------------------- |
+| (a) Actix application-wide façade | 6             | 1 per operation      | compile time                 | worse (more files)               |
+| (b) Actix resource-local data     | 5             | 0                    | 500 at request time          | worse (more files)               |
+| (c) Falcon ASGI resource          | 5             | 0                    | `TypeError` at startup       | worse (more files)               |
+| (d) Wildside state bundle         | 6             | 0                    | compile time                 | worse (more files)               |
+
+_Table 7: Comparator verdicts against the retained generic arm._
+
+H1 is revised. Resource-local injection removes the application-wide façade and
+its per-operation forwarding method, and it detects a missing dependency at
+compile time, no later than Actix's request-time 500 or Falcon's startup
+`TypeError`. But when the dependency has its own port, service, and store, it
+changes more files than every comparator: Actix's resource-local `Data` and
+Falcon's constructor injection reach parity or better on files. Revised H1:
+resource-local injection reduces forwarding layers and moves dependency errors
+to compile time; it does not reduce the files changed for this dependency shape.
 
 ## Limits
 
