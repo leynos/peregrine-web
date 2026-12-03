@@ -2,6 +2,7 @@
 name = "peregrine-web"
 version = "0.1.0"
 edition = "2024"
+publish = false
 description = "A heretical entity-first web framework"
 license = "ISC"
 repository = "https://github.com/leynos/peregrine-web"
