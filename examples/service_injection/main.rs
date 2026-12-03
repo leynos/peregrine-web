@@ -15,22 +15,26 @@ mod outbound;
 
 use std::{collections::BTreeMap, error::Error};
 
-/// Checks that the demonstration produced a complete, successful outcome table.
-///
-/// Each case must have one row per arm, and no invocation may have failed. The
-/// rendered row is used in the diagnostic so a failure names the case and arm
-/// that produced it.
-fn validate(rows: &[composition::OutcomeRow]) -> Result<(), Box<dyn Error>> {
+/// Checks that no invocation recorded a failure.
+fn check_no_failures(rows: &[composition::OutcomeRow]) -> Result<(), Box<dyn Error>> {
+    let failed = rows
+        .iter()
+        .find(|row| matches!(row.outcome(), composition::ArmOutcome::Failed(_)));
+    if let Some(row) = failed {
+        return Err(format!(
+            "the demonstration recorded a failed invocation: {}",
+            row.render()
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// Checks that every case has one row per arm.
+fn check_arm_counts(rows: &[composition::OutcomeRow]) -> Result<(), Box<dyn Error>> {
     let mut arms_per_case: BTreeMap<&'static str, Vec<&'static str>> = BTreeMap::new();
     for row in rows {
         arms_per_case.entry(row.case()).or_default().push(row.arm());
-        if matches!(row.outcome(), composition::ArmOutcome::Failed(_)) {
-            return Err(format!(
-                "the demonstration recorded a failed invocation: {}",
-                row.render()
-            )
-            .into());
-        }
     }
     for (case, arms) in &arms_per_case {
         if arms.len() != 3 {
@@ -38,6 +42,16 @@ fn validate(rows: &[composition::OutcomeRow]) -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+/// Checks that the demonstration produced a complete, successful outcome table.
+///
+/// Each case must have one row per arm, and no invocation may have failed. The
+/// rendered row is used in the diagnostic so a failure names the case and arm
+/// that produced it.
+fn validate(rows: &[composition::OutcomeRow]) -> Result<(), Box<dyn Error>> {
+    check_no_failures(rows)?;
+    check_arm_counts(rows)
 }
 
 /// Runs the demonstration and turns a disagreement into a process error.

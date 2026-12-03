@@ -240,28 +240,30 @@ fn malformed_case(tasks: Vec<GeneratedTask>, tag: MalformedPath) -> GeneratedCas
     }
 }
 
-/// Builds a case with a badly formed principal.
-fn bad_principal_case(tasks: Vec<GeneratedTask>, shape: BadPrincipalShape) -> GeneratedCase {
+/// Builds a case whose request shape is the shared default.
+fn default_case(
+    tasks: Vec<GeneratedTask>,
+    principal: Option<String>,
+    class: CaseClass,
+) -> GeneratedCase {
     GeneratedCase {
         tasks,
-        principal: Some(bad_principal(shape)),
+        principal,
         path: String::from("/tasks/7"),
-        class: CaseClass::BadPrincipal,
+        class,
         malformed: None,
         requested: None,
     }
 }
 
+/// Builds a case with a badly formed principal.
+fn bad_principal_case(tasks: Vec<GeneratedTask>, shape: BadPrincipalShape) -> GeneratedCase {
+    default_case(tasks, Some(bad_principal(shape)), CaseClass::BadPrincipal)
+}
+
 /// Builds a case with no presented identity.
 fn anonymous_case(tasks: Vec<GeneratedTask>) -> GeneratedCase {
-    GeneratedCase {
-        tasks,
-        principal: None,
-        path: String::from("/tasks/7"),
-        class: CaseClass::Anonymous,
-        malformed: None,
-        requested: None,
-    }
+    default_case(tasks, None, CaseClass::Anonymous)
 }
 
 /// Returns a tenant different from the excluded one.

@@ -114,6 +114,14 @@ impl TaskQueries for dyn DynTaskQueries {
     }
 }
 
+/// Builds a view with a fixed title for one fixture implementation.
+fn fixture_view(id: TaskId, title: &'static str) -> TaskView {
+    TaskView {
+        id,
+        title: String::from(title),
+    }
+}
+
 /// The concrete task use case (arms G and H).
 struct TaskService;
 
@@ -124,10 +132,7 @@ impl TaskQueries for TaskService {
         id: TaskId,
     ) -> impl Future<Output = Result<TaskView, TaskError>> + Send + 'a {
         async move {
-            Ok(TaskView {
-                id,
-                title: String::from("native"),
-            })
+            Ok(fixture_view(id, "native"))
         }
     }
 }
@@ -142,10 +147,7 @@ impl DynTaskQueries for ErasedService {
         id: TaskId,
     ) -> PortFuture<'a, Result<TaskView, TaskError>> {
         Box::pin(async move {
-            Ok(TaskView {
-                id,
-                title: String::from("erased"),
-            })
+            Ok(fixture_view(id, "erased"))
         })
     }
 }
@@ -160,10 +162,7 @@ impl TaskQueries for DualService {
         id: TaskId,
     ) -> impl Future<Output = Result<TaskView, TaskError>> + Send + 'a {
         async move {
-            Ok(TaskView {
-                id,
-                title: String::from("dual"),
-            })
+            Ok(fixture_view(id, "dual-native"))
         }
     }
 }
@@ -175,10 +174,7 @@ impl DynTaskQueries for DualService {
         id: TaskId,
     ) -> PortFuture<'a, Result<TaskView, TaskError>> {
         Box::pin(async move {
-            Ok(TaskView {
-                id,
-                title: String::from("dual"),
-            })
+            Ok(fixture_view(id, "dual-erased"))
         })
     }
 }
