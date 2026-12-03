@@ -227,24 +227,24 @@ type.
 
 _Table 4: S-driven arm commits; the shared commit carries the scenario._
 
-Shared commit `eae2f07` (`S-driven/shared`): 7 files, 17 sites, 0 authored
+Shared commit `4925145` (`S-driven/shared`): 7 files, 17 sites, 0 authored
 forwarding functions. The arm commits are empty and the ledger records zero.
 The missing-dependency diagnostic does not apply: no arm constructor gains a
 clock argument, because the use case calls the driven port.
 
 ### `S-driving`
 
-The scenario adds the driving annotation port. Shared commit `eea56f3` declares
+The scenario adds the driving annotation port. Shared commit `71b7a87` declares
 the ports, service, and store; the arm commits wire one storage shape each;
-shared commit `fba3f02` makes the count part of every arm's response.
+shared commit `f055ecd` makes the count part of every arm's response.
 
 | Commit    | Role     | Files changed | Sites changed | Forwarding functions | Diagnostic names dependency |
 | --------- | -------- | ------------- | ------------- | -------------------- | --------------------------- |
-| `eea56f3` | Shared 1 | 5             | 12            | 0                    | not applicable              |
-| `a2ea702` | G        | 5             | 5             | 0                    | yes                         |
-| `0bbd7ab` | E        | 4             | 7             | 0                    | yes                         |
-| `91465b8` | H        | 2             | 2             | 0                    | yes (arm G's constructor)   |
-| `fba3f02` | Shared 2 | 3             | 3             | 0                    | not applicable              |
+| `71b7a87` | Shared 1 | 5             | 12            | 0                    | not applicable              |
+| `c53b03f` | G        | 5             | 5             | 0                    | yes                         |
+| `38a8952` | E        | 4             | 7             | 0                    | yes                         |
+| `f32eadf` | H        | 2             | 2             | 0                    | yes (arm G's constructor)   |
+| `f055ecd` | Shared 2 | 3             | 3             | 0                    | not applicable              |
 
 _Table 5: S-driving change surface by commit._
 
