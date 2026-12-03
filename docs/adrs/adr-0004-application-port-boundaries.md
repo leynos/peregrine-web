@@ -105,6 +105,14 @@ leakage and forbidden adapter imports while permitting composition roots.
 Behavioural port tests remain separate from structural checks; adopt no Python
 architecture checker as a Rust dependency on the strength of this study.
 
+E1 has measured the storage options. Generic resource wiring over
+application-owned ports is retained as the default, concrete storage is
+preferred where no substitution seam is needed, and a non-generic
+`ErasedTasksResource` remains permitted for an object-safe constructor. The
+[experiment ledger](../service-injection-experiment.md) records the
+measurements and [ADR 009](adr-0009-resource-service-storage.md) the decision.
+E2 still owns the HTTP and non-HTTP driver comparison.
+
 Tasks 3.1.1 and 6.1.3 test operation metadata, while 6.1.2 and 6.1.4 establish
 partial startup, drain, and eligible cleanup behaviour in an application
 example. The case study records normative axioms A1–A4, assumptions S1–S4, and

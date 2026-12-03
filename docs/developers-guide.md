@@ -620,6 +620,53 @@ that produced it. Re-record the posture when the nightly moves rather than
 inferring it from the channel name, and keep compiler acceptance separate from
 application-level claims.
 
+## The service-injection specimen
+
+`examples/service_injection/` is the roadmap 1.3.1 experiment. Its application
+layer owns its ports and imports no framework, HTTP, or adapter type; the
+composition module is the only one that sees every layer. Tests mount the
+modules through `tests/support/service_injection/specimen.rs`, which declares
+the same four modules at its own root so the example's relative `super::`
+imports resolve in both compilation modes. The
+[experiment ledger](service-injection-experiment.md) records the measurements
+and [ADR 009](adrs/adr-0009-resource-service-storage.md) the retained boundary.
+
+Port erasure convention. Each application owns its boxed future alias
+(`PortFuture`) and its bridges beside its ports. Peregrine exports no alias or
+bridge, because axiom A1 forbids ports from depending on the framework. The
+forward bridge is `impl<T: NativePort> ErasedPort for T` and must keep its
+implicit `Sized` bound; the reverse bridge is
+`impl NativePort for dyn ErasedPort`, which relies on the compiler's built-in
+object implementation. Adapters may call either port but must not define
+bridges. `Send` belongs in the native port return type, in `PortFuture`, in
+both bridges' boxed futures, and in the `async-trait` responder future.
+
+Fixtures. `tests/ui/service_injection/` holds the reviewed compile fixtures. A
+`.stderr` baseline records the pinned compiler's diagnostic; accept an update
+only after confirming a real contract change, and never use
+`TRYBUILD=overwrite` as a shortcut for a passing gate. The contract binary is
+in the `nested-cargo-builds` group and warms before timed tests (NC-010).
+
+Measurement commits. Measurement commits carry an
+`E1-Measurement: <scenario>/<shared|G|H|E>` trailer. Count files and sites with
+`git show --numstat --format= <commit> -- examples/service_injection` and by
+reading the same diff; do not rewrite a measurement commit, add a corrected
+tagged commit instead. A shared port that no arm consumes yet may carry a
+module-scoped `#![expect(dead_code, reason = ...)]` until its first consumer
+removes it.
+
+Focused validation:
+
+```sh
+cargo test --test service_injection_contract
+cargo test --test service_injection
+cargo test --test service_injection_bdd
+cargo test --test service_injection_equivalence
+cargo test --test service_injection_layering
+cargo test --test service_injection_example_executable
+cargo run --example service_injection
+```
+
 ## Toolchain updates
 
 `rust-toolchain.toml` pins a dated nightly. Dependabot's `rust-toolchain` entry

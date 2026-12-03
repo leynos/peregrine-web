@@ -28,7 +28,13 @@ compact and omits build output such as `target/`.
 │   ├── users-guide.md
 │   └── ...
 ├── examples/
-│   └── resource_policy_spike.rs
+│   ├── resource_policy_spike.rs
+│   └── service_injection/
+│       ├── application/
+│       ├── http_adapter/
+│       ├── outbound/
+│       ├── composition.rs
+│       └── main.rs
 ├── src/
 │   ├── spike/
 │   │   ├── body.rs
@@ -48,8 +54,16 @@ compact and omits build output such as `target/`.
 │   └── native-clang-linker.sh
 ├── tests/
 │   ├── features/
-│   │   └── resource_policy_spike.feature
+│   │   ├── resource_policy_spike.feature
+│   │   └── service_injection.feature
+│   ├── snapshots/
+│   │   └── service_injection__service_injection_outcomes.snap
 │   ├── support/
+│   │   ├── service_injection/
+│   │   │   ├── cases.rs
+│   │   │   ├── fixtures.rs
+│   │   │   ├── generators.rs
+│   │   │   └── specimen.rs
 │   │   └── spike/
 │   │       ├── admission.rs
 │   │       ├── cases.rs
@@ -59,7 +73,8 @@ compact and omits build output such as `target/`.
 │   │       ├── network.rs
 │   │       └── synthetic.rs
 │   ├── ui/
-│   │   └── ownership/
+│   │   ├── ownership/
+│   │   └── service_injection/
 │   ├── body_adapter_property.rs
 │   ├── body_adapter_spike.rs
 │   ├── network_body_spike.rs
@@ -69,6 +84,12 @@ compact and omits build output such as `target/`.
 │   ├── resource_policy_identity.rs
 │   ├── resource_policy_spike.rs
 │   ├── resource_policy_spike_bdd.rs
+│   ├── service_injection.rs
+│   ├── service_injection_bdd.rs
+│   ├── service_injection_contract.rs
+│   ├── service_injection_equivalence.rs
+│   ├── service_injection_example_executable.rs
+│   ├── service_injection_layering.rs
 │   ├── spike_fixture_bounds.rs
 │   └── stub.rs
 ├── tools/
@@ -113,10 +134,13 @@ compact and omits build output such as `target/`.
   compiler evidence, ownership constraints, and experiment acceptance criteria.
 - `docs/resource-policy-ownership-spike.md`: Records the roadmap 1.1.3
   compiler posture, witness ledger, reproduction commands, and evidence limits.
+- `docs/service-injection-experiment.md`: Records the roadmap 1.3.1
+  pre-registered rules, compile evidence, measured change surface, and
+  comparator verdicts.
 - `docs/roadmap.md`: Sequences potential delivery using Goals, Ideas, Steps,
   and Tasks without date commitments.
-- `docs/adr-*.md`: Holds architectural decision records. Proposed records
-  remain non-binding until accepted.
+- `docs/adrs/`: Holds architectural decision records. Proposed records remain
+  non-binding until accepted.
 - `docs/users-guide.md`: Explains how to use the generated project and its
   public build and test commands.
 - `docs/developers-guide.md`: Explains the contributor workflow and local
@@ -133,6 +157,11 @@ compact and omits build output such as `target/`.
 - `examples/resource_policy_spike.rs`: Runnable demonstration of the specimen.
   It checks its outcomes programmatically and exits non-zero on a missing
   observation.
+- `examples/service_injection/`: The roadmap 1.3.1 specimen. Its `application`
+  module owns the ports, `http_adapter` holds the three resource shapes,
+  `outbound` holds the memory adapters, and `composition` is the only module
+  that sees every layer. It is an experiment, not a framework API; see the
+  [experiment ledger](service-injection-experiment.md).
 - `scripts/build-tools-*.sh`, `scripts/check-build-tools.sh`, and
   `scripts/install-build-tools.sh`: Resolve the pinned build tools and provide
   the install and prerequisite checks used by the Makefile.
@@ -146,6 +175,11 @@ compact and omits build output such as `target/`.
   narrowly scoped `dead_code` allowance and must not be copied per suite.
 - `tests/ui/ownership/`: `trybuild` compile-pass and compile-fail fixtures,
   each bound to one named ownership or trait requirement.
+- `tests/ui/service_injection/`: `trybuild` fixtures for the service-injection
+  contract, including the missing-dependency and non-`Send` baselines.
+- `tests/support/service_injection/`: Shared specimen wrapper, counting
+  fixtures, case generators, and the independent oracle for the
+  service-injection checks.
 - `tests/features/`: Gherkin feature files bound to `rstest-bdd` scenarios.
 - `tests/stub.rs`: Keeps the generated test directory valid until real tests
   replace it.
