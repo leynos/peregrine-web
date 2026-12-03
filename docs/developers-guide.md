@@ -673,6 +673,7 @@ Focused validation:
 ```sh
 cargo test --test service_injection_contract
 cargo test --test service_injection
+cargo test --test service_injection_identity
 cargo test --test service_injection_failures
 cargo test --test service_injection_bdd
 cargo test --test service_injection_equivalence

@@ -92,6 +92,7 @@ compact and omits build output such as `target/`.
 │   ├── service_injection_equivalence.rs
 │   ├── service_injection_example_executable.rs
 │   ├── service_injection_failures.rs
+│   ├── service_injection_identity.rs
 │   ├── service_injection_layering.rs
 │   ├── spike_fixture_bounds.rs
 │   └── stub.rs

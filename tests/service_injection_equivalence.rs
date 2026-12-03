@@ -17,7 +17,7 @@ mod service_injection_specimen;
 use std::collections::{BTreeMap, BTreeSet};
 
 use proptest::prelude::*;
-use service_injection_cases::{CaseClass, MalformedPath, oracle, run_arms};
+use service_injection_cases::{CaseClass, MalformedPath, derived_class, oracle, run_arms};
 use service_injection_fixtures::current_thread_runtime;
 use service_injection_generators::{case_strategy, sample_cases};
 
@@ -71,14 +71,26 @@ proptest! {
     }
 }
 
-/// Checks that every case class and malformed tag is reachable.
+/// Checks that every derived case class and malformed tag is reachable.
+///
+/// The counted class is derived from each generated request and store, not
+/// read from the generator's intended class. The derivation is also checked
+/// against that intent, so a generator that builds a request of the wrong
+/// shape fails here even though the property itself uses the derived class.
 #[test]
 fn generator_covers_every_class() {
     let cases = sample_cases(SAMPLES);
     let mut counts: BTreeMap<CaseClass, usize> = BTreeMap::new();
     let mut malformed: BTreeSet<MalformedPath> = BTreeSet::new();
     for case in &cases {
-        *counts.entry(case.class).or_insert(0) += 1;
+        let derived = derived_class(case);
+        assert_eq!(
+            derived,
+            case.class,
+            "the generator's intended class must match the class derived from {}",
+            case.describe()
+        );
+        *counts.entry(derived).or_insert(0) += 1;
         if let Some(tag) = case.malformed {
             malformed.insert(tag);
         }
