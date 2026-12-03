@@ -1,8 +1,8 @@
 error[E0119]: conflicting implementations of trait `DynTaskQueries` for type `DualService`
-   --> tests/ui/service_injection/fail/direct_erased_impl_conflicts_with_bridge.rs:171:1
+   --> tests/ui/service_injection/fail/direct_erased_impl_conflicts_with_bridge.rs:170:1
     |
  96 | impl<T: TaskQueries> DynTaskQueries for T {
     | ----------------------------------------- first implementation here
 ...
-171 | impl DynTaskQueries for DualService {
+170 | impl DynTaskQueries for DualService {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ conflicting implementation for `DualService`
