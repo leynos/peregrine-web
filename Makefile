@@ -119,6 +119,9 @@ prepare-resource-policy-example: ## Warm the example the resource-policy test ru
 
 prepare-nested-builds: prepare-ownership-contract prepare-resource-policy-example ## Warm every nested build the tests start
 
+# `make test` always warms under its own flags, whatever the caller's
+# environment says: only a delegated nextest setup script inherits the caller's.
+test: override NESTED_WARMUP_INHERIT :=
 test: check-build-tools check-nextest-version prepare-nested-builds ## Run tests with warnings treated as errors
 	$(CARGO) fetch --locked --target "$${CARGO_BUILD_TARGET:-host-tuple}"
 	NESTED_BUILDS_PREPARED=1 RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(DEV_RUST_FLAGS)" $(CARGO) $(TEST_CMD) $(TEST_FLAGS) $(BUILD_JOBS)
