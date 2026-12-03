@@ -18,6 +18,7 @@ use service_injection_fixtures::{
     FailingAnnotationStore,
     FailingTasks,
     PermitAuthenticated,
+    SAMPLE_TITLE,
     TEST_NOW,
     assert_send_sync_static,
     current_thread_runtime,
@@ -36,7 +37,9 @@ use service_injection_specimen::{
         DynTaskQueries,
         RequestContext,
         TaskAnnotations,
+        TaskError,
         TaskId,
+        TaskQueries,
         TaskRepository,
         TaskService,
         TenantId,
@@ -100,7 +103,7 @@ where
             "H",
             Arc::new(TasksResource::new(
                 erased_for_h,
-                Arc::clone(annotations),
+                Arc::clone(&erased_annotations),
                 Arc::new(()),
                 resource_policy(),
             )),
@@ -169,6 +172,34 @@ async fn annotation_store_outages_answer_503_on_every_arm() {
         "annotation-store outage",
     )
     .await;
+}
+
+/// Checks that the task port itself enforces the tenant rule.
+///
+/// The HTTP property cannot see a missing task-side check because the
+/// annotation use case independently checks the tenant, so this test calls the
+/// task port directly for both the owning and a different tenant.
+#[tokio::test(flavor = "current_thread")]
+async fn task_port_is_tenant_scoped() {
+    let store = sample_store();
+    let clock = Arc::new(FixedClock::new(TEST_NOW));
+    let service = TaskService::new(Arc::clone(&store), clock);
+    let owner = RequestContext::new(TenantId::new("acme"), UserId::new("ada"));
+    let other = RequestContext::new(TenantId::new("globex"), UserId::new("bob"));
+    let permitted = TaskQueries::view(&service, &owner, TaskId::new(7)).await;
+    let Ok(view) = permitted else {
+        panic!("the owning tenant must obtain the task view");
+    };
+    assert_eq!(
+        view.title(),
+        SAMPLE_TITLE,
+        "the owning tenant must obtain the stored title"
+    );
+    assert_eq!(
+        TaskQueries::view(&service, &other, TaskId::new(7)).await,
+        Err(TaskError::NotFound { id: TaskId::new(7) }),
+        "another tenant must not obtain a view through the task port"
+    );
 }
 
 /// Checks that the annotation use case enforces the tenant rule itself.

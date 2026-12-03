@@ -201,16 +201,16 @@ fixture, which is the paired-control result.
 Each control was applied in the working tree, the named test was run, and the
 change was reverted. The observed failure is quoted.
 
-| Control                  | Mutation                                                       | Observed result                                                                                                                                                                                                     |
-| ------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Coverage reach           | Remove `Just(CaseClass::Anonymous)` from the class strategy    | `generator_covers_every_class` fails: "class Anonymous must appear in at least 5% of samples, got 0"                                                                                                                |
-| Rejection order (policy) | `resource_policy()` returns `Policy::Public`                   | `rejections_never_reach_the_injected_port` fails: "case anonymous on arm G must be denied for a missing identity"                                                                                                   |
-| Rejection order (port)   | Call the annotation port before `parse_task_path`              | The same test fails: "case malformed on arm G must not call the annotation port"                                                                                                                                    |
-| Injection identity       | Construct arm G with a decoy counting port over the same store | `each_arm_answers_through_its_own_injected_service` fails on the recorded dependency/address                                                                                                                        |
-| Property, arm E          | Arm E maps `NotFound` to 403                                   | `every_arm_matches_the_oracle` fails: arm 2 disagreed for `class=CrossTenant`, path `/tasks/1`                                                                                                                      |
-| Property, tenant check   | Skip the task use case's tenant comparison only                | Not detected at the HTTP boundary: the annotation use case independently checks the tenant, so the response is still 404. This records a defence-in-depth property of the repaired design, not a property-test gap. |
-| Property, tenant check   | Skip the tenant comparison in both use cases                   | The property fails: arm 0 disagreed for `class=CrossTenant`, path `/tasks/1`                                                                                                                                        |
-| Property, path grammar   | Accept a leading zero in `parse_task_path`                     | The property fails: arm 0 disagreed for `class=Malformed`, path `/tasks/02`                                                                                                                                         |
+| Control                  | Mutation                                                       | Observed result                                                                                                                                                                                                       |
+| ------------------------ | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Coverage reach           | Remove `Just(CaseClass::Anonymous)` from the class strategy    | `generator_covers_every_class` fails: "class Anonymous must appear in at least 5% of samples, got 0"                                                                                                                  |
+| Rejection order (policy) | `resource_policy()` returns `Policy::Public`                   | `rejections_never_reach_the_injected_port` fails: "case anonymous on arm G must be denied for a missing identity"                                                                                                     |
+| Rejection order (port)   | Call the annotation port before `parse_task_path`              | The same test fails: "case malformed on arm G must not call the annotation port"                                                                                                                                      |
+| Injection identity       | Construct arm G with a decoy counting port over the same store | `each_arm_answers_through_its_own_injected_service` fails on the recorded dependency/address                                                                                                                          |
+| Property, arm E          | Arm E maps `NotFound` to 403                                   | `every_arm_matches_the_oracle` fails: arm 2 disagreed for `class=CrossTenant`, path `/tasks/1`                                                                                                                        |
+| Task-port tenant rule    | Skip the task use case's tenant comparison only                | `task_port_is_tenant_scoped` fails directly: "another tenant must not obtain a view through the task port". The HTTP property alone would not see it because the annotation use case independently checks the tenant. |
+| Property, tenant check   | Skip the tenant comparison in both use cases                   | The property fails: arm 0 disagreed for `class=CrossTenant`, path `/tasks/1`                                                                                                                                          |
+| Property, path grammar   | Accept a leading zero in `parse_task_path`                     | The property fails: arm 0 disagreed for `class=Malformed`, path `/tasks/02`                                                                                                                                           |
 
 _Table 9: Negative controls for the runtime witnesses._
 
@@ -236,13 +236,16 @@ plan can absorb them. Q-INSTA remains open only for 1.2.1's own contract test.
 ## Measurements
 
 The counting rules are those in
-[Pre-registered measures](#pre-registered-measures). Files are counted under
-`examples/service_injection/`; sites are distinct items (type definitions, impl
-blocks, free functions, constructor call sites) in the same diffs; a forwarding
-function is an application-authored pass-through on the responder-to-use-case
-path. Test and snapshot updates are named where they accompany a commit but are
-outside the file measure. The missing-dependency fixtures are an evidence
-commit, not an arm wiring commit.
+[Pre-registered measures](#pre-registered-measures). The commit identifiers are
+the current branch's equivalents: rebases rewrote the measurement commits after
+the counts were taken, so a historical SHA quoted elsewhere maps to the
+identifiers used here. Files are counted under `examples/service_injection/`;
+sites are distinct items (type definitions, impl blocks, free functions,
+constructor call sites) in the same diffs; a forwarding function is an
+application-authored pass-through on the responder-to-use-case path. Test and
+snapshot updates are named where they accompany a commit but are outside the
+file measure. The missing-dependency fixtures are an evidence commit, not an
+arm wiring commit.
 
 ### `S-driven`
 
@@ -260,24 +263,48 @@ _Table 4: S-driven arm commits; the shared commit carries the scenario. The
 per-arm zero rows mean that no arm-specific commit exists: the shared 7 files
 and 17 sites apply to every arm equally and are not repeated in each row._
 
-Shared commit `4925145` (`S-driven/shared`): 7 files, 17 sites, 0 authored
+Shared commit `0d289ca` (`S-driven/shared`): 7 files, 17 sites, 0 authored
 forwarding functions. The arm commits are empty and the ledger records zero.
 The missing-dependency diagnostic does not apply: no arm constructor gains a
 clock argument, because the use case calls the driven port.
 
+The driven clock never crosses the inbound adapter, so the four comparator
+sketches add it only at the application-service declaration, its holder field,
+its constructor, and the composition root. The counts below are structural
+estimates from the role lists, not compiled builds.
+
+| Comparator                        | Files changed | Role sites | Forwarding functions | Detection           | Verdict      |
+| --------------------------------- | ------------- | ---------- | -------------------- | ------------------- | ------------ |
+| (a) Actix application-wide façade | 2             | 4          | 0                    | compile time        | not decisive |
+| (b) Actix resource-local data     | 2             | 4          | 0                    | compile time        | not decisive |
+| (c) Falcon ASGI resource          | 2             | 5          | 0                    | startup `TypeError` | not decisive |
+| (d) Wildside state bundle         | 3             | 6          | 0                    | compile time        | not decisive |
+
+_Table 4b: S-driven comparator sketch. The scenario changes only the
+application service, so no comparator's adapter wiring differs._
+
+| Arm | Erasure artefacts | Resource type parameters | Primary error  | Diagnostic lines | Detection      | Façade |
+| --- | ----------------- | ------------------------ | -------------- | ---------------- | -------------- | ------ |
+| G   | none              | 0                        | not applicable | not applicable   | not applicable | no     |
+| H   | none              | 0                        | not applicable | not applicable   | not applicable | no     |
+| E   | none              | 0                        | not applicable | not applicable   | not applicable | no     |
+
+_Table 4c: S-driven secondary measures. The clock is a native driven port owned
+by the service; no arm changes its resource type or adds erasure._
+
 ### `S-driving`
 
-The scenario adds the driving annotation port. Shared commit `71b7a87` declares
+The scenario adds the driving annotation port. Shared commit `64fda00` declares
 the ports, service, and store; the arm commits wire one storage shape each;
-shared commit `f055ecd` makes the count part of every arm's response.
+shared commit `f9a42e0` makes the count part of every arm's response.
 
 | Commit    | Role     | Files changed | Sites changed | Forwarding functions | Diagnostic names dependency |
 | --------- | -------- | ------------- | ------------- | -------------------- | --------------------------- |
-| `71b7a87` | Shared 1 | 5             | 12            | 0                    | not applicable              |
-| `c53b03f` | G        | 5             | 5             | 0                    | yes                         |
-| `38a8952` | E        | 4             | 7             | 0                    | yes                         |
-| `f32eadf` | H        | 2             | 2             | 0                    | yes (arm G's constructor)   |
-| `f055ecd` | Shared 2 | 3             | 3             | 0                    | not applicable              |
+| `64fda00` | Shared 1 | 5             | 12            | 0                    | not applicable              |
+| `730d86a` | G        | 5             | 5             | 0                    | yes                         |
+| `8c20305` | E        | 4             | 7             | 0                    | yes                         |
+| `1974dab` | H        | 2             | 2             | 0                    | yes (arm G's constructor)   |
+| `f9a42e0` | Shared 2 | 3             | 3             | 0                    | not applicable              |
 
 _Table 5: S-driving change surface by commit._
 
@@ -551,17 +578,31 @@ The retained generic wiring changes 8 files and authors 0 forwarding functions.
 The comparator role lists were fixed before counting; the pinned-source counts
 are observed, not normalized.
 
-| Comparator                        | Files changed | Roles touched (of seven) | Forwarding functions | Missing-dependency detection | Verdict against the retained arm |
-| --------------------------------- | ------------- | ------------------------ | -------------------- | ---------------------------- | -------------------------------- |
-| (a) Actix application-wide façade | 6             | 6                        | 1 per operation      | compile time                 | worse (more files)               |
-| (b) Actix resource-local data     | 5             | 5                        | 0                    | 500 at request time          | worse (more files)               |
-| (c) Falcon ASGI resource          | 5             | 5                        | 0                    | `TypeError` at startup       | worse (more files)               |
-| (d) Wildside state bundle         | 6             | 6                        | 0                    | compile time                 | worse (more files)               |
+| Comparator                        | Files changed | Roles touched (of seven) | Role sites (sketch) | Forwarding functions | Missing-dependency detection | Verdict against the retained arm |
+| --------------------------------- | ------------- | ------------------------ | ------------------- | -------------------- | ---------------------------- | -------------------------------- |
+| (a) Actix application-wide façade | 6             | 6                        | 6                   | 1 per operation      | compile time                 | worse (more files)               |
+| (b) Actix resource-local data     | 5             | 5                        | 5                   | 0                    | 500 at request time          | worse (more files)               |
+| (c) Falcon ASGI resource          | 5             | 5                        | 6                   | 0                    | `TypeError` at startup       | worse (more files)               |
+| (d) Wildside state bundle         | 6             | 6                        | 9                   | 0                    | compile time                 | worse (more files)               |
 
 _Table 7: Comparator verdicts against the retained generic arm. "Roles touched"
 counts the pre-registered role list (Table 3) that the dependency addition
-touches in each sketch; it is a structural count, not a normalized line
-measure. The verdict uses the pre-registered file and forwarding measures._
+touches in each sketch; "Role sites" counts the concrete sites in those roles
+(constructor and `create_app`/builder calls separately; the bundle's ports and
+state fields separately). Both are structural estimates from the uncompiled
+sketches, not normalized line measures. The verdict uses the pre-registered
+file and forwarding measures._
+
+| Comparator                        | Type parameters      | Erasure artefacts          | Primary error and diagnostic                | Detection        | Façade or container          |
+| --------------------------------- | -------------------- | -------------------------- | ------------------------------------------- | ---------------- | ---------------------------- |
+| (a) Actix application-wide façade | none on the resource | façade trait per operation | not compiled; no baseline                   | compile time     | yes, application-wide façade |
+| (b) Actix resource-local data     | none                 | none                       | not compiled; no baseline                   | request-time 500 | no                           |
+| (c) Falcon ASGI resource          | none                 | none                       | not compiled; Python `TypeError` documented | startup          | no                           |
+| (d) Wildside state bundle         | none                 | none                       | not compiled; no baseline                   | compile time     | yes, shared bundle           |
+
+_Table 7b: S-driving comparator secondary measures. The sketches are
+uncompiled, so primary error codes and diagnostic line counts are marked not
+compiled rather than invented._
 
 H1 is revised. Resource-local injection removes the application-wide façade and
 its per-operation forwarding method, and it detects a missing dependency at
