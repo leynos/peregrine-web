@@ -34,11 +34,19 @@ use peregrine_web::spike::{
 };
 
 use crate::{
-    service_injection_fixtures::{PermitAuthenticated, TEST_NOW, register_get, test_annotations},
+    service_injection_fixtures::{ANNOTATION_COUNT, PermitAuthenticated, TEST_NOW, register_get},
     service_injection_specimen::{
-        application::{DynTaskAnnotations, DynTaskQueries, Task, TaskId, TaskService, TenantId},
+        application::{
+            AnnotationService,
+            DynTaskAnnotations,
+            DynTaskQueries,
+            Task,
+            TaskId,
+            TaskService,
+            TenantId,
+        },
         http_adapter::{ErasedTasksResource, TasksResource, resource_policy},
-        outbound::{FixedClock, MemoryTasks},
+        outbound::{FixedClock, MemoryAnnotations, MemoryTasks},
     },
 };
 
@@ -200,7 +208,7 @@ pub fn oracle(case: &GeneratedCase) -> Normalized {
             Normalized::Responded(
                 200,
                 format!(
-                    "task {}: {} (viewed by {}, as of {TEST_NOW})",
+                    "task {}: {} (viewed by {}, as of {TEST_NOW}, {ANNOTATION_COUNT} annotations)",
                     task.id,
                     task.title,
                     user_part(principal)
@@ -223,7 +231,12 @@ pub async fn run_arms(case: &GeneratedCase) -> Vec<Normalized> {
     let clock = Arc::new(FixedClock::new(TEST_NOW));
     let first = Arc::new(TaskService::new(Arc::clone(&store), Arc::clone(&clock)));
     let second = Arc::new(TaskService::new(store, clock));
-    let annotations = test_annotations();
+    let annotation_store = Arc::new(MemoryAnnotations::new(
+        case.tasks
+            .iter()
+            .map(|task| (TaskId::new(task.id), ANNOTATION_COUNT)),
+    ));
+    let annotations = Arc::new(AnnotationService::new(annotation_store));
     let resources: Vec<Arc<dyn Resource>> = vec![
         Arc::new(TasksResource::new(
             Arc::clone(&first),

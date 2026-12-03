@@ -78,6 +78,9 @@ pub const SAMPLE_TITLE: &str = "Write the plan";
 /// The fixed instant the suite's clock reports.
 pub const TEST_NOW: Timestamp = Timestamp::new(1_700_000_000);
 
+/// The annotation count the property's store reports for every task.
+pub const ANNOTATION_COUNT: u32 = 2;
+
 /// Builds the suite's sample store, where task 7 belongs to `acme`.
 #[must_use]
 pub fn sample_store() -> Arc<MemoryTasks> {
