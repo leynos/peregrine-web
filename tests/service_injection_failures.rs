@@ -115,6 +115,26 @@ where
     ]
 }
 
+/// Checks that each arm answers 503 with the fixed body for an outage.
+async fn assert_outage_answers(
+    runner: &ResourceRunner,
+    resources: Vec<(&'static str, Arc<dyn Resource>)>,
+    outage: &str,
+) {
+    for (name, resource) in resources {
+        let registration = register_get(runner, resource);
+        let outcome = invoke_one(runner, &registration, Some("acme:ada"), "/tasks/7").await;
+        let Some((status, body)) = status_and_body(&outcome) else {
+            panic!("arm {name} must respond");
+        };
+        assert_eq!(status, 503, "arm {name} must answer 503 for a {outage}");
+        assert_eq!(
+            body, "storage is unavailable",
+            "arm {name} must report the {outage}"
+        );
+    }
+}
+
 /// Checks that a task-store outage answers 503 on every arm, not 404.
 #[tokio::test(flavor = "current_thread")]
 async fn task_store_outages_answer_503_on_every_arm() {
@@ -122,21 +142,12 @@ async fn task_store_outages_answer_503_on_every_arm() {
     let clock = Arc::new(FixedClock::new(TEST_NOW));
     let service = Arc::new(TaskService::new(Arc::new(FailingTasks), clock));
     let annotations = test_annotations(&sample_store());
-    for (name, resource) in three_arms(service, &annotations) {
-        let registration = register_get(&runner, resource);
-        let outcome = invoke_one(&runner, &registration, Some("acme:ada"), "/tasks/7").await;
-        let Some((status, body)) = status_and_body(&outcome) else {
-            panic!("arm {name} must respond");
-        };
-        assert_eq!(
-            status, 503,
-            "arm {name} must answer 503 for a task-store outage"
-        );
-        assert_eq!(
-            body, "storage is unavailable",
-            "arm {name} must report the task-store outage"
-        );
-    }
+    assert_outage_answers(
+        &runner,
+        three_arms(service, &annotations),
+        "task-store outage",
+    )
+    .await;
 }
 
 /// Checks that an annotation-store outage answers 503 on every arm.
@@ -150,21 +161,12 @@ async fn annotation_store_outages_answer_503_on_every_arm() {
         Arc::new(FailingAnnotationStore),
         store,
     ));
-    for (name, resource) in three_arms(service, &annotations) {
-        let registration = register_get(&runner, resource);
-        let outcome = invoke_one(&runner, &registration, Some("acme:ada"), "/tasks/7").await;
-        let Some((status, body)) = status_and_body(&outcome) else {
-            panic!("arm {name} must respond");
-        };
-        assert_eq!(
-            status, 503,
-            "arm {name} must answer 503 for an annotation-store outage"
-        );
-        assert_eq!(
-            body, "storage is unavailable",
-            "arm {name} must report the annotation-store outage"
-        );
-    }
+    assert_outage_answers(
+        &runner,
+        three_arms(service, &annotations),
+        "annotation-store outage",
+    )
+    .await;
 }
 
 /// Checks that the annotation use case enforces the tenant rule itself.
