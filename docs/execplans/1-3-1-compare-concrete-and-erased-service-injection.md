@@ -189,10 +189,10 @@ the question tool was unavailable in this session, so it is recorded, not
 silently applied.
 
 Budget revision (2026-12-03, publication and assessment review). Re-running
-this section's counting commands at the final head gives 5,629 net code lines
+this section's counting commands at the final head gives 5,660 net code lines
 across 52 files (exactly the 52-file budget after the two test-support files
 adapted for main's warm-up change), 44 net configuration lines across 3 files,
-and 1,011 net documentation lines across 12 files. The completion measurement
+and 1,052 net documentation lines across 12 files. The completion measurement
 was 4,816/44; the publication repair and the assessment repair account for the
 difference. Earlier interim figures (5,265/49) predate the assessment repair,
 and the first 5,213/47 figure was miscomputed from a working-tree `git diff`
@@ -323,9 +323,9 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
     contract), `dd24df1` (specimen and runtime witnesses), `fd62d8f`
     (property and seeded faults), `42bbace` (layering and executable).
 - [x] (2026-12-03) `EP-M3` change-surface measurement: S-driven shared
-  (`4925145`), S-driving shared 1 and 2 (`71b7a87`, `f055ecd`), and arms G, E,
-  and H (`c53b03f`, `38a8952`, `f32eadf`), each gated. The two
-  missing-dependency fixtures (`0f5e41b`) complete `REQ-visible-deps`. The
+  (`0d289ca`), S-driving shared 1 and 2 (`64fda00`, `f9a42e0`), and arms G, E,
+  and H (`730d86a`, `8c20305`, `1974dab`), each gated. The two
+  missing-dependency fixtures (`e2775ae`) complete `REQ-visible-deps`. The
   pre-registered rule retains generic wiring: 8 files and 17 sites against arm
   E's 9 and 19, with both diagnostics naming the port trait. H1 is revised:
   generic wiring removes forwarding functions and moves missing-dependency
@@ -536,7 +536,7 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
   both generic and erased wiring are zero. In `S-driving` the better generic
   arm is no worse than arm E on forwarding functions (both zero) and on the
   missing-dependency diagnostic (both name the port trait), and it is strictly
-  better on files (8 versus 9) and sites (16 versus 19). The generic
+  better on files (8 versus 9) and sites (17 versus 19). The generic
   constructor's `E0061` block names `TaskAnnotations` through its
   `A: ?Sized + TaskAnnotations + 'static` bound, so the diagnostic measure does
   not separate the arms as the plan anticipated. H1 is revised: resource-local
@@ -599,11 +599,11 @@ records the retained boundary.
   secondary measures and comparator role counts are reported, the two later
   compile-fixture controls are linked, and the `EP-M2` checklist is consistent
   with the completion status. The budget record now uses the plan's own
-  committed-diff command: 5,629 net code lines across 52 files, configuration
-  44/3, documentation 1,011/12.
-- Budget: the code change is 5,629 net lines across 52 files against the 4,000
+  committed-diff command: 5,660 net code lines across 52 files, configuration
+  44/3, documentation 1,052/12.
+- Budget: the code change is 5,660 net lines across 52 files against the 4,000
   estimate and exactly at the 52-file budget; configuration (44/3) and
-  documentation (1,011/12) are within their budgets. The completion measurement
+  documentation (1,052/12) are within their budgets. The completion measurement
   before the review repairs was 4,816/44; the repairs' addition and the
   corrected counting are recorded under `Tolerances`, where the original
   deviation is also recorded.
@@ -1798,7 +1798,7 @@ closed without its ADR before `EP-M4`.
   dependency-inclusive; comparator role counts and secondary measures are
   reported; the two later fixture controls are linked; the `EP-M2` checkbox is
   consistent with completion; and the budget record uses the plan's
-  committed-diff command (5,629/52 code, 44/3 configuration, 1,011/12
+  committed-diff command (5,660/52 code, 44/3 configuration, 1,052/12
   documentation). No arm shape or decision changed.
 - 2026-12-03: applied the follow-up assessment. Arm H's witnesses and the
   property now pass the annotation port through `dyn DynTaskAnnotations`, so
@@ -1809,3 +1809,13 @@ closed without its ADR before `EP-M4`.
   at 17 sites consistently; the decision rule's ambiguity and its two possible
   outcomes are recorded; and the branch is rebased onto `b658af5` with the
   service-injection warm-ups adapted to main's Make-target route.
+- 2026-12-03: applied the second follow-up assessment. Arm H's outage fixtures
+  now receive the erased annotation port; `task_port_is_tenant_scoped` tests
+  the task port directly and detects the single-check tenant mutation; the
+  ledger gained the S-driven comparator and secondary tables and the S-driving
+  comparator sites and secondary measures; the plan's remaining 16-site figure
+  is corrected to 17; and the measurement commit identifiers are the current
+  post-rebase equivalents, with the rebase explained. The budget is 5,660/52
+  code, 44/3 configuration, and 1,052/12 documentation. The budget exception
+  and the decision-rule interpretation remain plan-owner decisions and are
+  recorded as such.
