@@ -19,12 +19,19 @@ use peregrine_web::spike::{
     ResponseDraft,
 };
 
-use super::{super::application::DynTaskQueries, application_context, parse_task_path, project};
+use super::{
+    super::application::{DynTaskAnnotations, DynTaskQueries},
+    application_context,
+    parse_task_path,
+    project,
+};
 
-/// A resource that owns one erased task-query port.
+/// A resource that owns one erased task-query port and one annotation port.
 pub struct ErasedTasksResource {
     /// The erased application port this resource owns.
     tasks: Arc<dyn DynTaskQueries>,
+    /// The erased annotation port this resource owns.
+    annotations: Arc<dyn DynTaskAnnotations>,
     /// A per-resource allocation used for observations.
     state: Arc<()>,
     /// The policy this resource declares.
@@ -32,11 +39,17 @@ pub struct ErasedTasksResource {
 }
 
 impl ErasedTasksResource {
-    /// Creates an erased resource over one application port.
+    /// Creates an erased resource over one application and annotation port.
     #[must_use]
-    pub const fn new(tasks: Arc<dyn DynTaskQueries>, state: Arc<()>, policy: Policy) -> Self {
+    pub const fn new(
+        tasks: Arc<dyn DynTaskQueries>,
+        annotations: Arc<dyn DynTaskAnnotations>,
+        state: Arc<()>,
+        policy: Policy,
+    ) -> Self {
         Self {
             tasks,
+            annotations,
             state,
             policy,
         }
@@ -71,6 +84,8 @@ impl Resource for ErasedTasksResource {
             Ok(id) => id,
             Err(rejection) => return Ok(rejection.response()),
         };
-        Ok(project(id, self.tasks.view(&context, id).await))
+        let result = self.tasks.view(&context, id).await;
+        let _count = self.annotations.count(&context, id).await;
+        Ok(project(id, result))
     }
 }

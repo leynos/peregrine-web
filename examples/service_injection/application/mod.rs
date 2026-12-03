@@ -15,6 +15,6 @@ pub use self::{
     annotations::{AnnotationService, AnnotationStore, TaskAnnotations},
     clock::{Clock, Timestamp},
     context::{RequestContext, TenantId, UserId},
-    erased_ports::DynTaskQueries,
+    erased_ports::{DynTaskAnnotations, DynTaskQueries},
     tasks::{Task, TaskError, TaskId, TaskQueries, TaskRepository, TaskService, TaskView},
 };

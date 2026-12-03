@@ -13,6 +13,7 @@
 use std::{future::Future, pin::Pin};
 
 use super::{
+    annotations::TaskAnnotations,
     context::RequestContext,
     tasks::{TaskError, TaskId, TaskQueries, TaskView},
 };
@@ -39,6 +40,20 @@ impl<T: TaskQueries> DynTaskQueries for T {
         id: TaskId,
     ) -> PortFuture<'a, Result<TaskView, TaskError>> {
         Box::pin(TaskQueries::view(self, context, id))
+    }
+}
+
+/// The dyn-compatible form of [`TaskAnnotations`].
+pub trait DynTaskAnnotations: Send + Sync {
+    /// Counts the annotations on one task for the supplied context.
+    fn count<'a>(&'a self, context: &'a RequestContext, id: TaskId) -> PortFuture<'a, u32>;
+}
+
+/// The forward bridge: every sized native annotation port is erased.
+impl<T: TaskAnnotations> DynTaskAnnotations for T {
+    /// Boxes the native implementation's future behind the erased port.
+    fn count<'a>(&'a self, context: &'a RequestContext, id: TaskId) -> PortFuture<'a, u32> {
+        Box::pin(TaskAnnotations::count(self, context, id))
     }
 }
 
