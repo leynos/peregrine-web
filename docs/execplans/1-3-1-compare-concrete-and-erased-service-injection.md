@@ -5,7 +5,9 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: APPROVED (user approval received 2026-12-03; implementation in progress)
+Status: COMPLETE (2026-12-03). All milestones and their acceptance evidence are
+recorded; `EP-M3` retained generic resource wiring and revised H1, and `EP-M4`
+recorded the decision in ADR 009 and reconciled the documentation.
 
 Branch: `1-3-1-compare-concrete-and-erased-service-injection`
 
@@ -171,17 +173,19 @@ git diff --numstat "$base"..HEAD -- docs README.md ':(exclude)docs/execplans' \
 - Time: elapsed time is not a trigger (standing user instruction); a
   milestone whose focused tests make no progress across two sessions is.
 
-Budget revision (2026-12-03, implementation). The code change reached 4,185 net
-lines at the end of `EP-M2` and is projected at about 4,700 after `EP-M3`. The
-scope is exactly the plan's: three arms, eight compile fixtures (ten after
-`EP-M3`), six runtime test binaries, four support modules, and the example. The
-overrun is documentation required by the crate's lints and the self-contained
-type set each `trybuild` fixture needs; the file budget is comfortable (28
-files now, about 36 of the 52 allowed at completion). The 4,000-line figure
-above is retained as the approved estimate; the measured realization is
-recorded here rather than dropping planned verification. The proposed budget
-revision could not be put to the user because the question tool was unavailable
-in this session, so it is recorded, not silently applied.
+Budget revision (2026-12-03, implementation). The completed code change is
+4,816 net lines across 44 files under `examples/` and `tests/`, against the
+approved 4,000 lines and 52 files. The scope is exactly the plan's: three arms,
+ten compile fixtures, six runtime test binaries, four support modules, and the
+example. The overrun (about 20%) is documentation required by the crate's lints
+and the self-contained type set each `trybuild` fixture needs; the file budget
+is comfortable (44 of 52). Configuration is 48 net lines across 3 files
+(approved 200/6) and documentation is about 1,000 net lines across 11 files
+(approved 1,400/16). The 4,000-line figure above is retained as the approved
+estimate; the measured realization is recorded here rather than dropping
+planned verification. The proposed budget revision could not be put to the user
+because the question tool was unavailable in this session, so it is recorded,
+not silently applied.
 
 Budget rationale. The only comparable plan is
 `docs/execplans/1-1-3-compile-resource-policy-and-async-ownership-spike.md`.
@@ -302,7 +306,12 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
   E's 9 and 19, with both diagnostics naming the port trait. H1 is revised:
   generic wiring removes forwarding functions and moves missing-dependency
   detection to compile time, but changes more files than every comparator.
-- [ ] `EP-M4` decision, documentation, and roadmap closure.
+- [x] (2026-12-03) `EP-M4` decision, documentation, and roadmap closure: ADR
+  009 records the retained generic boundary and the fixed 2.1.2 shapes; the
+  design, ADR 004, ADR 007, case study, spike ledger, users' guide, developers'
+  guide, contents, repository layout, and roadmap are reconciled; roadmap 1.3.1
+  is marked done. The manual roadmap edit records the `mapsplice` refusal
+  tracked in leynos/mapsplice#228.
 
 ## Surprises & discoveries
 
@@ -539,8 +548,9 @@ records the retained boundary.
 - Residual gaps: E1 exercises one read use case; mutation, unit of work, and a
   non-HTTP driver remain in 1.3.2. The pass fixtures and port shapes are fixed
   for 2.1.2's dual-checker rerun.
-- Budget: the code change is projected at about 4,700 net lines against the
-  4,000 estimate; the deviation is recorded under `Tolerances`.
+- Budget: the code change is 4,816 net lines across 44 files against the 4,000
+  estimate; configuration and documentation are within their budgets. The
+  deviation is recorded under `Tolerances`.
 - Lessons for the plan format: a per-arm measurement needs a gate-clean staging
   strategy for a shared port before its first consumer; pre-register how to
   make a constructor-arity diagnostic unambiguous (supply only the retained
@@ -736,6 +746,19 @@ Roadmap 1.3.1 -> REQ-retain -> EP-M4 -> docs/adrs/adr-0009-resource-service-stor
 Roadmap 2.1.2 -> REQ-handoff -> EP-M4 -> ADR 009 "Fixed for 2.1.2"
 Roadmap 1.2.1 (PR #56) -> REQ-dependency-admission -> EP-M2 step 5 -> ledger "Dependency admission"
 ```
+
+Conformance at completion (2026-12-03). Each trace link is realized by the
+committed evidence named in the ledger: the heterogeneous pass fixture and the
+runtime witnesses (`REQ-heterogeneous`); the three non-`Send` and
+dyn-compatibility fail fixtures (`REQ-explicit-bounds`); the two
+missing-dependency fixtures (`REQ-visible-deps`); the layering test
+(`REQ-port-independence`); the property and BDD scenarios
+(`REQ-arm-equivalence`); the measurement tables (`REQ-measure`); ADR 009
+(`REQ-retain`); and its "Fixed for 2.1.2" section (`REQ-handoff`). `insta` was
+admitted with default features off. The pre-registered decision rule retained
+generic wiring and revised H1; the result differs from the plan's expectation
+only in the diagnostic measure, because the generic constructor's arity
+diagnostic names the port trait through its impl bound.
 
 ## Verification plan
 
@@ -1692,3 +1715,10 @@ closed without its ADR before `EP-M4`.
 - 2026-12-03: recorded the code-budget realization (4,185 net lines at the end
   of `EP-M2`, about 4,700 projected) under `Tolerances` and the decision log.
   No scope, obligation, or milestone change; the file budget is within limits.
+- 2026-12-03: completed `EP-M3` and `EP-M4`. The measurement retained generic
+  resource wiring (8 files and 16 sites against arm E's 9 and 19, with both
+  diagnostics naming the port) and revised H1 (fewer forwarding layers and
+  compile-time detection, but more files than every comparator). ADR 009, the
+  design, ADR 004, ADR 007, the case study note, the spike ledger, the user and
+  developer guides, contents, repository layout, and the roadmap were updated;
+  roadmap 1.3.1 is marked done by a manual edit (leynos/mapsplice#228).

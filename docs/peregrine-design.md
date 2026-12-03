@@ -411,10 +411,16 @@ counterexample and actix-v2a's proposed adapter boundaries.
 
 Corbusier's HTTP adapter forwards through application façades; Wildside injects
 command/query ports through a broad HTTP state bundle. A resource can instead
-own only its task or annotation service. This may reduce forwarding and the
-number of files changed when adding a dependency; it is hypothesis H1, not a
-measured improvement. The following schematic body illustrates the intended
-boundary, with application-defined types and helper functions:
+own only its task or annotation service. E1 measured this against four
+comparators. Resource-local injection removes the application-wide façade and
+its per-operation forwarding method and moves missing-dependency detection to
+compile time, but a dependency with its own port, service, and store changed
+more files than Actix's resource-local `Data` and Falcon's constructor
+injection; H1 is revised rather than supported. The
+[experiment ledger](service-injection-experiment.md) holds the measurements and
+[ADR 009](adrs/adr-0009-resource-service-storage.md)
+records the retained boundary. The following schematic body illustrates the
+intended boundary, with application-defined types and helper functions:
 
 ```rust
 // Inside a TasksResource responder, after resource-policy admission:
@@ -432,6 +438,19 @@ compiler experiment must retain the same application boundary in both variants.
 A generic resource does not require a framework-defined application-service
 trait, resource base-class hierarchy, or universal workflow helper.
 
+The retained internal interface is the generic resource
+`TasksResource<S: ?Sized + TaskQueries, A: ?Sized + TaskAnnotations>`. A native
+port returns `impl Future + Send + 'a` with the lifetime tied to its borrows;
+the erased port returns the application-owned
+`PortFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>`. The forward
+bridge `impl<T: NativePort> ErasedPort for T` keeps its implicit `Sized` bound,
+and the reverse bridge `impl NativePort for dyn ErasedPort` makes the erased
+object usable where the native port is required. `Send` appears in the native
+returns, the alias, both bridges, and the responder future that `async-trait`
+boxes. A non-generic `ErasedTasksResource` over `Arc<dyn …>` remains permitted
+where an application needs an object-safe constructor; ADR 009 records why the
+generic form is the default.
+
 Verified identity is distinct from request facts. The HTTP adapter explicitly
 constructs the application's own context; correlation and untrusted tenant
 headers grant no authority. The service preserves tenant and object-level
@@ -444,8 +463,11 @@ Shared resources hold a service or factory, not a mutable transaction shared
 across requests. This is a proposed boundary improvement for adapter-owned
 unit-of-work helpers such as Episodic's, not a claim about existing migrations.
 Response hooks do not decide commit or rollback, and cancellation does not
-prove that no effect occurred. Case study E1 and E2 compare these choices using
-one bounded specimen before production API stabilization.
+prove that no effect occurred. Case study E1 ran on one bounded read specimen
+and is recorded in the [experiment ledger](service-injection-experiment.md) and
+[ADR 009](adrs/adr-0009-resource-service-storage.md).
+Case study E2 compares an HTTP adapter with a non-HTTP driver and keeps the
+same application boundary before production API stabilization.
 
 ## 5. Routing and HTTP method semantics
 
@@ -1271,6 +1293,17 @@ limitations of any import checker. Route-renaming and shutdown-failure
 experiments test operation metadata and lifecycle ownership. Axioms A1–A4 are
 chosen boundaries; assumptions S1–S4 and hypotheses H1–H5 require evidence, not
 assertion.
+
+E1 has run. The specimen registers concrete, generic-over-erased, and erased
+resources in one runner, all three produce equivalent outcomes for the same
+request and store, and the missing-dependency diagnostics are compile-time for
+both constructor shapes. Generic resource wiring is retained because it is no
+worse than the erased arm on every primary measure and strictly better on files
+and sites; H1 is revised to claim fewer forwarding layers and compile-time
+detection, not fewer files. The
+[experiment ledger](service-injection-experiment.md) records the measurements
+and [ADR 009](adrs/adr-0009-resource-service-storage.md) the decision. E2–E5
+remain planned.
 
 Use `rstest` and `rstest-bdd` within delivery tasks to express representative
 outcomes. Focus `insta` snapshots on stable error envelopes and lifecycle

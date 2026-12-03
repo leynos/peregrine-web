@@ -288,6 +288,19 @@ remain planned, with no pass claimed by this document.
 
 _Table 4: Testable improvements and their delivery links._
 
+E1 result note (2026-12-03). The bounded specimen ran three resource arms over
+one read use case. Heterogeneous registration held, all arms produced the same
+outcomes, and the missing-dependency diagnostics were compile-time. Generic
+resource wiring was retained as the default because it was no worse than the
+erased arm on every primary measure and better on files and sites; H1 is
+revised to claim fewer forwarding layers and compile-time detection, not fewer
+files, because the dependency's own port, service, and store made it change
+more files than the Actix resource-local and Falcon comparators. The
+[experiment ledger](service-injection-experiment.md) records the measurements
+and [ADR 009](adrs/adr-0009-resource-service-storage.md) the decision. This is
+a dated result appended to the research record; it does not rewrite the
+observed implementation sections.
+
 Start with E1 and E2, using a small consumer fixture rather than migrating
 three applications. Preserve the same boundary in both compiler variants;
 attribute any reduction in forwarding or path tables to API design unless

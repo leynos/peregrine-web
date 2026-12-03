@@ -4,10 +4,11 @@ This proposed roadmap turns the [terms of reference](terms-of-reference.md) and
 [technical design](peregrine-design.md)
 into a candidate delivery sequence. It is not a release commitment and promises
 no dates. Only decision/specification tasks 1.1.1 and 1.1.2 are done, together
-with the bounded 1.1.3 compiler spike that produced evidence for the proposal.
-That spike is not a delivered framework: the remaining framework prototypes,
-final ownership and compiler-posture acceptance, and proving-ground validation
-stay unfinished. [ADR 001](adrs/adr-0001-resource-aware-lifecycle.md) and
+with the bounded 1.1.3 compiler spike that produced evidence for the proposal
+and the bounded 1.3.1 service-injection experiment. Neither specimen is a
+delivered framework: the remaining framework prototypes, final ownership and
+compiler-posture acceptance, and proving-ground validation stay unfinished.
+[ADR 001](adrs/adr-0001-resource-aware-lifecycle.md) and
 [ADR 002](adrs/adr-0002-compiler-ownership-experiment.md) remain proposed. The
 key compiler experiment in phase 2 gates the implementation direction. The
 [actix-v2a case study](actix-v2a-middleware-case-study.md) and proposed
@@ -107,7 +108,7 @@ through both HTTP and a non-HTTP driver? These architecture experiments serve
 G1 and G4 independently of the compiler experiment. See
 hexagonal-application-case-study.md §6 and ADR 004.
 
-- [ ] 1.3.1. Compare concrete and erased service injection.
+- [x] 1.3.1. Compare concrete and erased service injection — done.
 
   - Requires 1.1.3.
   - Success: E1 compiles heterogeneous resources containing concrete services

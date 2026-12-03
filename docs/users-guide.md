@@ -91,6 +91,32 @@ with the method it names, and a request whose method differs from the
 registration reports both methods. Every outcome is returned as a typed value
 rather than a status code.
 
+## Run the service-injection experiment
+
+Roadmap task 1.3.1 added a specimen under `examples/service_injection/` that
+compares three ways a resource can own an application service: a concrete
+service behind a generic resource, the same generic resource over an
+application-owned erased port, and a non-generic resource holding
+`Arc<dyn Port>`. It is an experiment, not a framework API, and its names carry
+no stability promise.
+
+The example builds one store and all three arms, invokes permitted,
+cross-tenant, missing, malformed, badly identified, and anonymous requests
+against every arm, and exits zero only when the arms agree:
+
+<!-- tested-example: service-injection-example -->
+
+```sh
+cargo run --example service_injection
+```
+
+The example prints nothing on success. The
+[experiment ledger](service-injection-experiment.md) records the measured
+change surface, the comparator verdicts, and the retained boundary, and
+[ADR 009](adrs/adr-0009-resource-service-storage.md) records the decision.
+Generic resource wiring is the default; a non-generic erased resource remains
+available where an application needs an object-safe constructor.
+
 ## Review the proposed Mornington contracts
 
 Peregrine currently exports scaffolding, not a runnable HTTP framework. The

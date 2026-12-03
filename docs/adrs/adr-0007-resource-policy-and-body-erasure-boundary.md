@@ -134,7 +134,11 @@ ownership direction before the invocation boundary stabilizes, and
 questions for acceptance:
 
 - Whether `Resource` stays dyn-compatible after the phase 2 comparison, or
-  whether generic authoring with an erased adapter is preferable.
+  whether generic authoring with an erased adapter is preferable. E1 decided
+  service storage inside a dyn `Resource`, not this question: generic resource
+  wiring over application-owned ports is retained, and `Resource` itself stays
+  dyn-compatible in the specimen. See
+  [ADR 009](adr-0009-resource-service-storage.md).
 - Whether the body bound should relax, tighten, or stay `Send`-only once a
   response body exists.
 - What minimum supported compiler and analyser configuration the fixture
