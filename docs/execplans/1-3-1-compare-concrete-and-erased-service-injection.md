@@ -299,9 +299,9 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
     contract), `dd24df1` (specimen and runtime witnesses), `fd62d8f`
     (property and seeded faults), `42bbace` (layering and executable).
 - [x] (2026-12-03) `EP-M3` change-surface measurement: S-driven shared
-  (`eae2f07`), S-driving shared 1 and 2 (`eea56f3`, `fba3f02`), and arms G, E,
-  and H (`a2ea702`, `0bbd7ab`, `91465b8`), each gated. The two
-  missing-dependency fixtures (`9058862`) complete `REQ-visible-deps`. The
+  (`4925145`), S-driving shared 1 and 2 (`71b7a87`, `f055ecd`), and arms G, E,
+  and H (`c53b03f`, `38a8952`, `f32eadf`), each gated. The two
+  missing-dependency fixtures (`0f5e41b`) complete `REQ-visible-deps`. The
   pre-registered rule retains generic wiring: 8 files and 16 sites against arm
   E's 9 and 19, with both diagnostics naming the port trait. H1 is revised:
   generic wiring removes forwarding functions and moves missing-dependency
@@ -502,6 +502,12 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
   against the approved 4,000. The file budget is not at risk. Verification was
   kept complete rather than compressed; the measured deviation and its
   rationale are recorded under `Tolerances`.
+- 2026-12-03, implementation: the measurement markers were first written as
+  body lines. Before publication the local, unpushed measurement commits were
+  message-rewritten so `E1-Measurement:` sits in each commit's final trailer
+  block and the plan's counting command parses it. The identifiers in the
+  measurement tables were updated; commit content, trees, and counts are
+  unchanged. No published commit was rewritten.
 - 2026-12-03, measured (`EP-M3`): retain generic resource wiring. In `S-driven`
   both generic and erased wiring are zero. In `S-driving` the better generic
   arm is no worse than arm E on forwarding functions (both zero) and on the
@@ -1722,3 +1728,7 @@ closed without its ADR before `EP-M4`.
   design, ADR 004, ADR 007, the case study note, the spike ledger, the user and
   developer guides, contents, repository layout, and the roadmap were updated;
   roadmap 1.3.1 is marked done by a manual edit (leynos/mapsplice#228).
+- 2026-12-03: normalized the local measurement commits' `E1-Measurement`
+  markers into their final trailer blocks and updated the identifiers in the
+  measurement tables. Content and counts are unchanged; no published commit was
+  rewritten.
