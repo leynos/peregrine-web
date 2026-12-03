@@ -5,7 +5,8 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT (expert-panel review applied; awaiting user approval)
+Status: DRAFT (panel review applied; reconciled with `main` at `424eddc` and
+with the 1.2.1 plan in PR #56; awaiting user approval)
 
 Branch: `1-3-1-compare-concrete-and-erased-service-injection`
 
@@ -61,7 +62,7 @@ native-async port used as a trait object, a non-thread-safe service, a type
 implementing both port styles, and a resource built without one of its
 dependencies. Reading `docs/service-injection-experiment.md` shows the measured
 change surface, the comparator verdicts, and the retained boundary with its
-reasons; ADR 008 records the decision.
+reasons; ADR 009 records the decision.
 
 No framework API, router, or server is delivered. `src/` is unchanged.
 
@@ -140,14 +141,21 @@ git diff --numstat "$base"..HEAD -- docs README.md ':(exclude)docs/execplans' \
 ```
 
 - Code: stop if the change exceeds 4,000 net lines or 52 files.
-- Configuration: stop if the change exceeds 450 net lines or 6 files.
-  `Cargo.lock` counts; most of this budget is reserved for `insta`'s graph.
+- Configuration: stop if the change exceeds 200 net lines or 6 files.
+  `Cargo.lock` counts. With `default-features = false`, `insta` adds two
+  packages (`insta` and `similar`); the rest is the nextest warm-up scripts
+  and, if 1.2.1 has merged, one dependency-register record.
 - Documentation: stop if the change exceeds 1,400 net lines or 16 files.
 - Interface: stop if any change to `src/` appears necessary, including a new
   `Resource` method, a `POST` responder, or a changed bound.
-- Dependencies: only `insta` (development, `default-features = false`) is
-  authorized beyond the existing manifest. `dynosaur`, `trait-variant`,
-  `actix-web`, and any runtime dependency require escalation.
+- Dependencies: only `insta = { version = "1.49.0", default-features = false }`
+  (development) is authorized beyond the existing manifest, and only through
+  the admission route in `Coordination with 1.2.1`. `dynosaur`, `trait-variant`,
+  `actix-web`, any runtime dependency, a `[features]` table, an optional
+  dependency, or a feature added to an existing dependency require escalation.
+- Dependency baseline: if 1.2.1 has merged and `make deny` or
+  `make check-dependency-floors` rejects `insta` or its graph, stop and
+  escalate; do not widen the licence allow-list or raise another floor.
 - Architecture: stop if E1 appears to need a shared framework-level port
   helper, a universal application-context trait, or service-locator storage.
   Record such a need in the ledger as an H1 rejection condition as well.
@@ -177,9 +185,13 @@ plus three support files come to about 1,500 lines. Ten `trybuild` fixtures
 with seven `.stderr` files come to about 1,000 lines; one feature file and one
 snapshot about 100. That totals about 3,400 lines in about 45 files, so 4,000
 lines and 52 files leave roughly 15% contingency. Documentation: a new evidence
-ledger (about 450 lines), ADR 008 (about 160), targeted updates to ten existing
+ledger (about 450 lines), ADR 009 (about 160), targeted updates to ten existing
 documents (about 500), and index entries; 1,400 lines and 16 files leave a
-similar margin.
+similar margin. Configuration was re-estimated on 2026-12-03 from `insta`
+1.49.0's manifest: two new lockfile packages (about 25 lines), two nextest
+setup scripts and their filters (about 25), one `.config/nextest.toml` group
+override (about 8), and an optional register record (about 5). That is about 65
+lines, so 200 leaves room for a lockfile refresh of shared packages.
 
 ## Risks
 
@@ -278,6 +290,38 @@ similar margin.
   `mapsplice` defect, reported as
   [leynos/mapsplice#228](https://github.com/leynos/mapsplice/issues/228); see
   `EP-M4` for the closure procedure.
+- 2026-12-03: `main` moved from `0155d04` to `424eddc` (12 commits). The 1.1.3
+  surface this plan builds on is unchanged: the identity check under
+  `Concrete steps`, run between `0155d04` and `424eddc`, exits 0, so every
+  symbol, bound, and fixture named in `Context and orientation` still holds.
+  Around it, five things changed and are now reflected in this plan:
+  development builds use LLVM, not Cranelift (`199c214`);
+  `.config/nextest.toml` warms each nested-Cargo test binary with a `--frozen`
+  setup script before timed tests start (`30dc11b`, NC-010);
+  `tests/resource_policy_example_executable.rs` now builds with
+  `--locked --offline` (`bb50c08`); cognitive complexity is gated by Whitaker's
+  `macro_aware_cognitive_complexity` at 9 rather than Clippy (`3728f21`),
+  beside Clippy's `too-many-lines-threshold = 70`,
+  `too-many-arguments-threshold = 4`, and `excessive-nesting-threshold = 4`; and
+  `make lint` now also runs `yamllint` and `actionlint`. `Cargo.toml` gained
+  `publish = false` (`424eddc`).
+- 2026-12-03: PR #56 carries the draft 1.2.1 plan
+  (`docs/execplans/1-2-1-minimal-dependency-and-feature-baseline.md` at
+  `0e07af3`). It claims ADR 008 for the dependency policy, introduces an
+  in-manifest dependency register, `make deny`, and
+  `make check-dependency-floors`, narrows unused development features (starting
+  with `proptest` and `rstest-bdd`), forbids a `[features]` table and optional
+  dependencies, and requires any new crate, `insta` included, to pass its
+  admission procedure. See `Coordination with 1.2.1`.
+- 2026-12-03: `insta` 1.49.0 (Apache-2.0, `rust-version` 1.66.0) with
+  `default-features = false` depends only on `once_cell`, `similar`, and
+  `tempfile`. `once_cell` and `tempfile` are already in `Cargo.lock`; `similar`
+  (Apache-2.0) is new. Both licences are in 1.2.1's pre-approved set.
+- 2026-12-03: `proptest` 1.9.0, the current floor, already provides
+  `TestRunner::new_with_rng`, `TestRng::deterministic_rng`, and
+  `RngAlgorithm::ChaCha`, which the coverage test uses. Its string-regex
+  strategies need only the `std` feature; `fork`, `timeout`, and `bit-set` are
+  unused by E1. `rstest-bdd` 0.6 supports `Background:` sections.
 
 ## Decision log
 
@@ -319,12 +363,15 @@ similar margin.
   diagnostics remain `trybuild` `.stderr` files.
 - 2026-11-14, proposed: no Verus or Kani artefact. See
   `Formal verification decision`.
-- 2026-11-14, proposed: record the retained boundary in a new ADR,
-  `docs/adrs/adr-0008-resource-service-storage.md`, titled "Choose resource
-  service storage" so the measured result cannot bias the name. It decides
-  service storage inside a dyn `Resource` and explicitly does not decide ADR
-  007's open question about `Resource` dyn-compatibility. ADR 004 receives a
-  back-link only.
+- 2026-11-14, proposed (renumbered 2026-12-03): record the retained boundary in
+  a new ADR, `docs/adrs/adr-0009-resource-service-storage.md`, titled "Choose
+  resource service storage" so the measured result cannot bias the name. ADR
+  008 is claimed by the 1.2.1 plan in PR #56 (its decision D12). At `EP-M4`,
+  take the next free number: 009 if ADR 008 exists or PR #56 is still open, and
+  rename every reference in one commit if PR #56 was closed without its ADR. It
+  decides service storage inside a dyn `Resource` and explicitly does not
+  decide ADR 007's open question about `Resource` dyn-compatibility. ADR 004
+  receives a back-link only.
 - 2026-11-14, proposed: Red-Green-Refactor is partly unavailable because E1
   changes no production code. Red evidence comes from runtime tests written
   against stub responders, from running each compile-fail mutation as a pass
@@ -335,6 +382,21 @@ similar margin.
 - 2026-11-14, proposed: the example is silent. `demonstrate()` returns the
   rendered outcome rows; tests and the snapshot read those rows, and an
   executable test checks the silent process contract.
+- 2026-12-03, proposed: keep the `insta` snapshot, and admit `insta` through
+  1.2.1's procedure. PR #56's decision D11 declines `insta` for 1.2.1's own
+  contract test, whose diagnostics are one plain-text format, and leaves
+  Q-INSTA open for that task only. E1's case differs: the snapshot pins the
+  reader-facing outcome table across three arms and six case classes, which is
+  the multivariant output `AGENTS.md` names. Whichever plan merges second
+  absorbs the other: see `Coordination with 1.2.1`.
+- 2026-12-03, proposed: state E1's dependency floors and feature needs
+  explicitly so that 1.2.1's floor check and feature narrowing cannot break E1
+  silently, and so that E1 adds no feature 1.2.1 would have to justify. E1 adds
+  no `[features]` table, no optional dependency, no runtime dependency, and no
+  feature on an existing dependency.
+- 2026-12-03, proposed: give the two new nested-Cargo test binaries nextest
+  setup scripts in the NC-010 form, so `trybuild` and the example build run
+  before the timed tests rather than inside their deadlines.
 
 ## Outcomes & retrospective
 
@@ -345,8 +407,13 @@ conditions, residual gaps for 1.3.2 and 2.1.2, and lessons for the plan format.
 ## Context and orientation
 
 Base revision inspected: `0155d0448a014aa169b734c3701825791a4c4306` on `main`
-("Compile resource-policy and async ownership spike (1.1.3)"). Relocate symbols
-with `rg -n '<symbol>' src tests examples`.
+("Compile resource-policy and async ownership spike (1.1.3)"), re-checked on
+2026-12-03 against `424eddc` ("Mark the unpublished crate publish = false"),
+which this branch now merges. The spike source, its fixtures, and the example
+are identical at both revisions. Relocate symbols with
+`rg -n '<symbol>' src tests examples`. Before `EP-M0`, re-run the identity
+check in `Surprises & discoveries` against the then-current `origin/main`; a
+difference under those paths is a conformance check, not a formality.
 
 The crate `peregrine-web` (`Cargo.toml`, edition 2024) ships only an
 experimental module, `src/spike/`, re-exported unconditionally from
@@ -392,9 +459,9 @@ Existing evidence and conventions. `examples/resource_policy_spike.rs` holds a
 concrete `Arc<CatalogueStore>`; no example uses a trait-object port.
 `tests/resource_policy_example.rs` loads it with `#[path]` and runs
 `demonstrate()`; `tests/resource_policy_example_executable.rs` builds it with a
-child `cargo build --offline`, runs the executable, and requires empty standard
-output and standard error. `tests/ownership_contract.rs` runs `trybuild` over
-`tests/ui/ownership/{pass,fail}/*.rs`; the closest fixture is
+child `cargo build --locked --offline`, runs the executable, and requires empty
+standard output and standard error. `tests/ownership_contract.rs` runs
+`trybuild` over `tests/ui/ownership/{pass,fail}/*.rs`; the closest fixture is
 `tests/ui/ownership/pass/heterogeneous_collection.rs`.
 `tests/support/spike/components.rs` shows the inner `#![allow(dead_code)]`
 convention for modules shared across binaries;
@@ -406,18 +473,30 @@ Development dependencies include `googletest` 0.14, `pretty_assertions` 1.4,
 `proptest` 1.9, `rstest` 0.27, `rstest-bdd` 0.6, `trybuild` 1.0, `tokio` 1.54,
 `cap-std` 4 (`fs_utf8`), `camino`, and `serde_json`; `insta` is absent.
 `.config/nextest.toml` places child-Cargo tests (`ownership_contract`,
-`resource_policy_example_executable`) in the serial `nested-cargo-builds` group.
+`resource_policy_example_executable`) in the serial `nested-cargo-builds`
+group, and (Concordat NC-010) warms each of them before timed tests start with a
+`[scripts.setup.*]` entry running its own target with `--frozen`, attached by a
+`[[profile.default.scripts]]` filter on `binary_id(=peregrine-web::<binary>)`.
+`make test` runs `cargo fetch --locked` first, so `--frozen` never needs the
+network.
 
-Gates are Make targets: `make check-fmt`, `make lint` (rustdoc, Clippy with
-`--all-targets --all-features`, then Whitaker; examples are linted),
-`make test` (nextest then doctests), `make markdownlint`, `make spelling`, and
-`make nixie`. Clippy denies, among others, `missing_const_for_fn`,
-`must_use_candidate`, `needless_pass_by_value`, `print_stdout`,
-`panic_in_result_fn`, `allow_attributes` (outer), and `expect_used`. The
-toolchain is pinned to `nightly-2026-11-06`; the 1.1.3 work established the
-borrow-checker posture as `polonius-alpha`, which does not change `Send`,
-`Sync`, or dyn-compatibility rules. There is no Verus or Kani wiring in the
-repository.
+Gates are Make targets: `make check-fmt`, `make lint` (`yamllint` and
+`actionlint` first, then rustdoc, Clippy with `--all-targets --all-features`,
+then Whitaker; examples are linted), `make test` (locked fetch, nextest, then
+doctests), `make markdownlint`, `make spelling`, and `make nixie`. Clippy
+denies, among others, `missing_const_for_fn`, `must_use_candidate`,
+`needless_pass_by_value`, `print_stdout`, `panic_in_result_fn`,
+`allow_attributes` (outer), `expect_used`, and the `std::env::set_current_dir`
+method; `clippy.toml` caps functions at 70 lines, four arguments, and nesting
+depth four. Whitaker's `macro_aware_cognitive_complexity` caps cognitive
+complexity at 9 (`dylint.toml`); fix findings by extracting named helpers. The
+resource constructors after `EP-M3` take exactly four arguments, at the limit.
+The toolchain is pinned to `nightly-2026-11-06`, and development builds use
+LLVM (Cranelift is commented out in `.cargo/config.toml`). The 1.1.3 work
+established the borrow-checker posture as `polonius-alpha`, which does not
+change `Send`, `Sync`, or dyn-compatibility rules. There is no Verus or Kani
+wiring in the repository. If 1.2.1 (PR #56) has merged, `make deny` and
+`make check-dependency-floors` also exist; see `Coordination with 1.2.1`.
 
 Gate execution. The repository's agent workflow delegates gates to a
 `scrutineer` agent that runs them sequentially and returns log paths. Without
@@ -450,7 +529,7 @@ spike fixtures", "Fetching dependencies before tests"),
 `rust-types-and-apis` (trait objects, generics, bridges) and
 `rust-async-and-concurrency` (`Send` futures); `rust-unit-testing`, `proptest`,
 `nextest`, and `rust-verification` (grounds the Verus/Kani decision);
-`hexagonal-architecture`; `arch-decision-records` for ADR 008;
+`hexagonal-architecture`; `arch-decision-records` for ADR 009;
 `en-gb-oxendict-style` for prose; `sdlc-implementation` for delivery;
 `commit-message` and `pr-creation`; `codegraph-mcp` and `leta` for navigation.
 Read each skill's `SKILL.md` before use.
@@ -466,7 +545,13 @@ Upstream revisions at base `0155d04`: terms of reference draft v0.4
 application case study dated 2026-09-20; ADRs 001–005 and 007 proposed, ADR 006
 accepted as policy. Upstream identifiers are goals G1–G4, questions Q1–Q6,
 axioms A1–A4, assumptions S1–S4, and hypotheses H1–H5; no numbered requirements
-exist upstream. This plan derives the following.
+exist upstream. Re-checked on 2026-12-03 at `424eddc`: none of these documents
+changed except `docs/developers-guide.md` and
+`docs/documentation-style-guide.md`, whose changes concern build, lint, and
+style tooling, not this design. A sibling plan, not yet an upstream artefact,
+also constrains this work: the draft 1.2.1 plan in PR #56 at `0e07af3`. If it
+merges first, its ADR 008 and `docs/dependency-baseline.md` become upstream
+artefacts for `REQ-dependency-admission`. This plan derives the following.
 
 - `REQ-heterogeneous`: resources holding a concrete service and resources
   holding a dyn-compatible application port register and run through one
@@ -486,6 +571,10 @@ exist upstream. This plan derives the following.
   resource wiring is kept only if it shows a benefit. (Roadmap 1.3.1.)
 - `REQ-handoff`: the port shape, erasure strategy, and fixtures that 2.1.2
   must hold constant are fixed in writing. (Roadmap 2.1.2; ADR 004.)
+- `REQ-dependency-admission`: E1's one new crate (`insta`) is admitted with a
+  caret floor that compiles, a licence inside the baseline's allow-list, and
+  default features off, and E1 needs no feature or floor that 1.2.1's narrowing
+  would remove. (`AGENTS.md` dependency rules; PR #56 decisions D4–D9 and D11.)
 - `GAP-no-port-specimen`: no repository code exercises a trait-object
   application port inside a resource.
 - `GAP-no-h1-evidence`: H1 is asserted in design §4.2 but unmeasured.
@@ -501,8 +590,9 @@ A4 -> REQ-visible-deps -> EP-M3 -> tests/ui/service_injection/fail/missing_depen
 A1 -> REQ-port-independence -> EP-M2 -> tests/service_injection_layering.rs
 Case-study Table 2 -> REQ-arm-equivalence -> EP-M2 -> tests/service_injection_equivalence.rs
 H1/E1 -> REQ-measure -> EP-M3 -> docs/service-injection-experiment.md (Measurements)
-Roadmap 1.3.1 -> REQ-retain -> EP-M4 -> docs/adrs/adr-0008-resource-service-storage.md
-Roadmap 2.1.2 -> REQ-handoff -> EP-M4 -> ADR 008 "Fixed for 2.1.2"
+Roadmap 1.3.1 -> REQ-retain -> EP-M4 -> docs/adrs/adr-0009-resource-service-storage.md
+Roadmap 2.1.2 -> REQ-handoff -> EP-M4 -> ADR 009 "Fixed for 2.1.2"
+Roadmap 1.2.1 (PR #56) -> REQ-dependency-admission -> EP-M2 step 5 -> ledger "Dependency admission"
 ```
 
 ## Verification plan
@@ -925,10 +1015,17 @@ transcript under `Artefacts and notes`.
 Mirror `tests/ownership_contract.rs` in `tests/service_injection_contract.rs`:
 one `#[test]` calling `trybuild::TestCases::new()`, then
 `pass("tests/ui/service_injection/pass/*.rs")` and
-`compile_fail("tests/ui/service_injection/fail/*.rs")`. Add a
-`.config/nextest.toml` override putting `binary(=service_injection_contract)`
-in the `nested-cargo-builds` group with `slow-timeout = { period = "60s" }`,
-with a comment matching the `ownership_contract` override.
+`compile_fail("tests/ui/service_injection/fail/*.rs")`. In
+`.config/nextest.toml`, add an override putting
+`binary(=service_injection_contract)` in the `nested-cargo-builds` group with
+`slow-timeout = { period = "60s" }`, commented like the `ownership_contract`
+override, and an NC-010 warm-up:
+`[scripts.setup.warm-service-injection-contract]` with
+`command = "cargo test --frozen --test service_injection_contract"` and
+`slow-timeout = { period = "60s", terminate-after = 60 }`, attached by a
+`[[profile.default.scripts]]` entry filtering
+`binary_id(=peregrine-web::service_injection_contract)`. Extend the comment
+above the existing scripts to name the new binary.
 
 Write the three pass fixtures and five fail fixtures listed under `L-send`,
 `L-dyn`, and `L-constructor`, following the red-evidence and paired-control
@@ -998,19 +1095,30 @@ Sequence, each step its own commit after the gates pass:
    coverage test; apply and revert each seeded fault, recording the rejections;
    commit.
 4. Green: add `tests/service_injection_layering.rs` and
-   `tests/service_injection_example_executable.rs`, with its nextest override;
+   `tests/service_injection_example_executable.rs`, whose child build is
+   `cargo build --locked --offline --example service_injection
+   --message-format json`.
+   In `.config/nextest.toml`, add the binary to the `nested-cargo-builds`
+   override filter and an NC-010 warm-up,
+   `[scripts.setup.warm-service-injection-example]` running
+   `cargo build --frozen --example service_injection` with
+   `slow-timeout = { period = "60s", terminate-after = 30 }`, attached by a
+   `binary_id(=peregrine-web::service_injection_example_executable)` filter;
    commit.
-5. Add `insta` (below) and the snapshot; commit.
+5. Add `insta` through the admission route below, then the snapshot; commit.
 6. Refactor: tidy only what does not alter the forwarding being measured;
    commit separately, or record that none was needed.
 
-Adding `insta`: add
-`insta = { version = "1.<latest>", default-features = false }` under
-`[dev-dependencies]` (caret requirement). Because `cargo fetch --locked`
-rejects a changed manifest, run `cargo fetch` once without `--locked` in the
-clean environment described in `docs/developers-guide.md`, confirm with
-`git diff --stat Cargo.lock` that only `insta`'s graph changed, then return to
-the locked workflow. Record the dependency review in the ledger.
+Adding `insta`: add `insta = { version = "1.49.0", default-features = false }`
+under `[dev-dependencies]` (a full caret requirement whose floor is the version
+admitted; raise it only if a newer release is current when this step runs, and
+then re-check the facts below). Because `cargo fetch --locked` rejects a
+changed manifest, run `cargo fetch` once without `--locked` in the clean
+environment described in `docs/developers-guide.md`, confirm with
+`git diff --stat Cargo.lock` that only `insta` and `similar` were added, then
+return to the locked workflow. Follow the branch of `Coordination with 1.2.1`
+that matches the repository's state at this step, and record the dependency
+review in the ledger's "Dependency admission" section.
 
 Freeze and list the specimen file tree in the ledger at the end of this
 milestone.
@@ -1044,8 +1152,8 @@ to another arm's files, record it; that is evidence, not a defect.
 ### `EP-M4` decision, documentation, and roadmap closure
 
 Apply the decision and H1 verdict rules. Write
-`docs/adrs/adr-0008-resource-service-storage.md` ("Architectural decision
-record (ADR) 008: Choose resource service storage", status Proposed, in ADR
+`docs/adrs/adr-0009-resource-service-storage.md` ("Architectural decision
+record (ADR) 009: Choose resource service storage", status Proposed, in ADR
 007's layout and the style guide's ADR format), including: the decision, the
 rejected options, the evidence links, a scope statement that it does not decide
 ADR 007's open question on `Resource` dyn-compatibility, and a section "Fixed
@@ -1059,13 +1167,13 @@ Update these documents:
 - `docs/peregrine-design.md` §4.2: replace "hypothesis H1, not a measured
   improvement" with the measured result; document the internal interface
   (`PortFuture`, both bridges, both constructors, the `Sync` requirement on
-  `RequestContext`) as the component architecture, and link ADR 008. Add an E1
+  `RequestContext`) as the component architecture, and link ADR 009. Add an E1
   evidence sentence to the E1–E5 paragraph in the verification section.
 - `docs/adrs/adr-0004-application-port-boundaries.md`: a back-link to the
-  E1 result and ADR 008 in "Consequences and verification" only.
+  E1 result and ADR 009 in "Consequences and verification" only.
 - `docs/adrs/adr-0007-resource-policy-and-body-erasure-boundary.md`: under
   its outstanding decisions, state that E1 decided service storage, not
-  `Resource` dyn-compatibility, and link ADR 008.
+  `Resource` dyn-compatibility, and link ADR 009.
 - `docs/hexagonal-application-case-study.md`: a dated note after Table 4
   pointing to the E1 result, without rewriting the research record.
 - `docs/resource-policy-ownership-spike.md`: a cross-link to the new ledger.
@@ -1077,7 +1185,7 @@ Update these documents:
   Peregrine exports none; adapters call either port but never define bridges),
   maintenance rules for `tests/ui/service_injection/`, the `E1-Measurement`
   trailer convention, and the specimen wrapper module.
-- `docs/contents.md`: entries for the ledger, ADR 008, and this ExecPlan.
+- `docs/contents.md`: entries for the ledger, ADR 009, and this ExecPlan.
 - `docs/repository-layout.md`: the example directory, the fixture directory,
   and the ledger; also correct its stale `docs/adr-*.md` path to `docs/adrs/`.
 - `docs/roadmap.md`: change the 1.3.1 line to
@@ -1119,8 +1227,10 @@ outcomes.
   `INV-*` obligations.
 - Evidence: the five new runtime test binaries pass;
   `cargo run --example service_injection` exits 0 silently.
-- Conformance: as for `EP-M1`, plus `insta` is the only new dependency and
-  the layering test passes.
+- Conformance: as for `EP-M1`, plus `insta` is the only new dependency, it
+  was admitted by the applicable branch of `Coordination with 1.2.1` (with
+  `make deny` and `make check-dependency-floors` passing if those targets
+  exist), no existing dependency gained a feature, and the layering test passes.
 - Recovery: revert the milestone's commits; `EP-M1` remains valid.
 - Remaining gaps: measurement.
 - Compatibility decision: none.
@@ -1140,7 +1250,7 @@ and comparators are recorded.
 `EP-M4`: the decision is recorded and documentation reconciled.
 
 - Requirements: `REQ-retain`, `REQ-handoff`.
-- Evidence: ADR 008; updated design §4.2; the roadmap checkbox.
+- Evidence: ADR 009; updated design §4.2; the roadmap checkbox.
 - Conformance: every discovery is reflected upstream; ADR 007's question is
   untouched.
 - Recovery: documentation-only revert.
@@ -1167,6 +1277,11 @@ EP-M3 counting:
   git show <commit> -- examples/service_injection   # count sites and forwarding by hand
 Gates, sequential, after each milestone:
   make check-fmt; make lint; make test
+Dependency gates, when EP-M2 step 5 changes the manifest and 1.2.1 has merged:
+  make deny; make check-dependency-floors
+1.1.3 surface identity check, before EP-M0 (exit 0 expected):
+  git diff --quiet 0155d04 origin/main -- src tests/ui tests/support/spike examples \
+    tests/ownership_contract.rs tests/resource_policy_example.rs
 Documentation gates, after documentation changes:
   make fmt; make markdownlint; make spelling; make nixie
 Seeded-fault cleanup:
@@ -1189,8 +1304,9 @@ Seeded-fault cleanup:
   comparators (a)–(d), then the decision and H1 verdict with the rules that
   produced them.
 - Quality: `make check-fmt`, `make lint`, `make test`, `make markdownlint`,
-  `make spelling`, and `make nixie` succeed. No Verus or Kani command applies
-  (see `Formal verification decision`).
+  `make spelling`, and `make nixie` succeed, and so do `make deny` and
+  `make check-dependency-floors` if 1.2.1 has merged. No Verus or Kani command
+  applies (see `Formal verification decision`).
 
 ## Idempotence and recovery
 
@@ -1305,12 +1421,64 @@ forbids ports from depending on Peregrine. The developers' guide records that
 each application defines its own alias and bridges beside its ports, and that
 adapters may call either port but must not define bridges.
 
-Dependencies: add
-`insta = { version = "1.<latest>", default-features = false }` as a development
-dependency. Reuse `async-trait`, `thiserror`, `rstest`, `rstest-bdd`,
-`rstest-bdd-macros`, `googletest`, `pretty_assertions`, `proptest`, `trybuild`,
-`tokio`, `cap-std`, `camino`, `http`, `bytes`, `http-body-util`, and
-`serde_json`. No runtime dependency is added.
+Dependencies: add `insta = { version = "1.49.0", default-features = false }` as
+a development dependency. Reuse `async-trait`, `thiserror`, `rstest`,
+`rstest-bdd`, `rstest-bdd-macros`, `googletest`, `pretty_assertions`,
+`proptest`, `trybuild`, `tokio`, `cap-std`, `camino`, `http`, `bytes`,
+`http-body-util`, and `serde_json`. No runtime dependency is added.
+
+### Coordination with 1.2.1 (PR #56)
+
+Roadmap 1.2.1 makes the dependency baseline maintained and checked. Its draft
+plan is open as PR #56. Neither task requires the other, so either may merge
+first; this section makes both orders safe.
+
+Feature and floor needs. E1 relies on these existing declarations and must not
+lose them to 1.2.1's narrowing:
+
+- `proptest`, floor 1.9.0: the `std` feature (regex string strategies and the
+  OS random source) and `TestRunner::new_with_rng`,
+  `TestRng::deterministic_rng`, and `RngAlgorithm::ChaCha`, all present at
+  1.9.0. E1 does not need `fork`, `timeout`, or `bit-set`, and must not use
+  `proptest::bits` or other `bit-set`-gated strategies, so 1.2.1 may drop those
+  defaults.
+- `tokio`: `rt`, `rt-multi-thread` (the worker-thread witness), `macros`
+  (`#[tokio::test]`), and `time` (`tokio::time::timeout`); all are enabled
+  today.
+- `rstest-bdd` and `rstest-bdd-macros` 0.6: `scenario`, `given`, `when`,
+  `then`, and `Background:`. E1 does not need the `diagnostics` default, so
+  1.2.1 may drop it.
+- `cap-std` 4 with `fs_utf8`; `camino`; `http-body-util` (`Empty`);
+  `googletest` 0.14 (`verify_that!`, `matches_pattern!`); `pretty_assertions`
+  1.4; `trybuild` 1.0; `serde_json` (the executable test's artefact stream).
+- Language features: return-position `impl Trait` in traits with edition 2024
+  capture rules, `std::ptr::from_ref`, and pointer `addr`, all available on the
+  pinned nightly.
+
+E1 adds no `[features]` table, no optional dependency, no runtime dependency, no
+`build.rs`, and no feature on an existing dependency, so it fits 1.2.1's
+decision D7.
+
+Admission of `insta` (Apache-2.0; `rust-version` 1.66.0; with
+`default-features = false` it adds `insta` and `similar`, both Apache-2.0, and
+reuses the locked `once_cell` and `tempfile`):
+
+- If 1.2.1 has merged when `EP-M2` step 5 runs: add the register record
+  `[package.metadata.dependency-baseline.dev-dependencies.insta]` with
+  `purpose` (snapshot of the E1 outcome table), `used-by`
+  (`tests/service_injection.rs`), and `feature-rationale` (the default
+  colour-output feature is unused; plain-text snapshots only); add `insta` and
+  `similar` to the licence review in `docs/dependency-baseline.md`; and run
+  `make deny` and `make check-dependency-floors`, which must pass without
+  widening the licence allow-list or raising another floor.
+- If 1.2.1 has not merged: add `insta` as above and record the same facts, in
+  the register's field names, in the ledger's "Dependency admission" section,
+  so 1.2.1 can absorb them. Note on PR #56 that its register, licence review,
+  and floors evidence must include `insta` and `similar`, and that Q-INSTA
+  remains open only for 1.2.1's own contract test.
+
+ADR numbering: 1.2.1 claims ADR 008. This plan's ADR is 009 unless PR #56 is
+closed without its ADR before `EP-M4`.
 
 ## Revision note
 
@@ -1334,3 +1502,16 @@ dependency. Reuse `async-trait`, `thiserror`, `rstest`, `rstest-bdd`,
 - 2026-11-14: reported the `mapsplice` refusal to edit depended-upon tasks as
   leynos/mapsplice#228, and made `EP-M4` use `mapsplice` once the fix is
   released. No scope, obligation, or milestone change.
+- 2026-12-03: reconciled with `main` at `424eddc` (merged into this branch)
+  and with the draft 1.2.1 plan in PR #56. Confirmed the 1.1.3 spike surface,
+  fixtures, and example are unchanged, and recorded an identity check to repeat
+  before `EP-M0`. Updated the context for LLVM builds, Whitaker's
+  cognitive-complexity gate, Clippy's size thresholds, YAML lint, and the
+  `--locked --offline` example build; added NC-010 nextest warm-up scripts for
+  the two new nested-Cargo binaries. Added `Coordination with 1.2.1`, stating
+  E1's feature and floor needs, an order-independent admission route for
+  `insta` 1.49.0 (pinned, with defaults off), and the
+  `REQ-dependency-admission` trace. Renumbered this plan's ADR to 009, because
+  1.2.1 claims ADR 008, and lowered the configuration budget from 450 to 200
+  lines after measuring `insta`'s graph. Milestone order, obligations, and the
+  experiment's rules are unchanged.
