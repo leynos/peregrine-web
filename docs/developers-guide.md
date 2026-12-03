@@ -495,11 +495,14 @@ the fetch must name that target too.
 
 ## Nested builds before the tests
 
-Two test binaries start nested builds inside their own timed bodies:
-`ownership_contract` compiles every UI fixture through `trybuild`, and
-`resource_policy_example_executable` builds the published example.
-`make prepare-nested-builds` pays for both, with no wall-clock cap, through
-`prepare-ownership-contract` and `prepare-resource-policy-example`. A nextest
+Four test binaries start nested builds inside their own timed bodies:
+`ownership_contract` and `service_injection_contract` compile every UI fixture
+through `trybuild`, and `resource_policy_example_executable` and
+`service_injection_example_executable` build the published examples.
+`make prepare-nested-builds` pays for all four, with no wall-clock cap, through
+`prepare-ownership-contract`, `prepare-service-injection-contract`,
+`prepare-resource-policy-example`, and `prepare-service-injection-example`. A
+nextest
 kill timer on that wait cancelled whole runs with no test executed when a
 shared compile pool was saturated, so the CI job ceiling and the 60-minute
 `global-timeout` bound the warm-up instead, and a failing warm-up fails with
