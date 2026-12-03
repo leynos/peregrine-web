@@ -29,10 +29,13 @@ use peregrine_web::spike::{
 };
 
 use super::{
-    application::{DynTaskQueries, Task, TaskId, TaskService, TenantId},
+    application::{DynTaskQueries, Task, TaskId, TaskService, TenantId, Timestamp},
     http_adapter::{ErasedTasksResource, TasksResource, resource_policy},
-    outbound::MemoryTasks,
+    outbound::{FixedClock, MemoryTasks},
 };
+
+/// The fixed instant every demonstrated view reports.
+const AS_OF_SECONDS: u64 = 1_700_000_000;
 
 /// The cases the demonstration invokes on every arm.
 const CASES: [Case; 6] = [
@@ -202,12 +205,13 @@ fn register_arms(
     runner: &ResourceRunner,
 ) -> Result<Vec<(&'static str, RegisteredResource)>, DemonstrationError> {
     let store = Arc::new(sample_store());
-    let first = Arc::new(TaskService::new(Arc::clone(&store)));
-    let second = Arc::new(TaskService::new(store));
+    let clock = Arc::new(FixedClock::new(Timestamp::new(AS_OF_SECONDS)));
+    let first = Arc::new(TaskService::new(Arc::clone(&store), Arc::clone(&clock)));
+    let second = Arc::new(TaskService::new(store, clock));
     // Bind each concrete clone first: the expected erased type would otherwise
     // be pushed into `Arc::clone`'s type parameter, which rejects the concrete
     // argument instead of coercing the value.
-    let first_erased: Arc<TaskService<MemoryTasks>> = Arc::clone(&first);
+    let first_erased: Arc<TaskService<MemoryTasks, FixedClock>> = Arc::clone(&first);
     let erased_first: Arc<dyn DynTaskQueries> = first_erased;
     let erased_second: Arc<dyn DynTaskQueries> = second;
     let resources: Vec<(&'static str, Arc<dyn Resource>)> = vec![

@@ -49,7 +49,7 @@ use service_injection_specimen::{
     application::{DynTaskQueries, Task, TaskId, TaskService, TenantId},
     composition::{OutcomeRow, demonstrate},
     http_adapter::{ErasedTasksResource, TasksResource},
-    outbound::MemoryTasks,
+    outbound::{FixedClock, MemoryTasks},
 };
 
 /// The observable shape a rejected request must take.
@@ -84,7 +84,7 @@ fn runner() -> ResourceRunner { ResourceRunner::with_enforcer(Arc::new(PermitAut
 /// Asserts at compile time that every resource shape meets the router's bounds.
 #[test]
 fn every_resource_shape_is_send_sync_static() {
-    assert_send_sync_static::<TasksResource<TaskService<MemoryTasks>>>();
+    assert_send_sync_static::<TasksResource<TaskService<MemoryTasks, FixedClock>>>();
     assert_send_sync_static::<TasksResource<dyn DynTaskQueries>>();
     assert_send_sync_static::<ErasedTasksResource>();
 }
