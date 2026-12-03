@@ -47,7 +47,15 @@ use service_injection_fixtures::{
     test_annotations,
 };
 use service_injection_specimen::{
-    application::{AnnotationService, DynTaskQueries, Task, TaskId, TaskService, TenantId},
+    application::{
+        AnnotationService,
+        DynTaskAnnotations,
+        DynTaskQueries,
+        Task,
+        TaskId,
+        TaskService,
+        TenantId,
+    },
     composition::{OutcomeRow, demonstrate},
     http_adapter::{ErasedTasksResource, TasksResource},
     outbound::{FixedClock, MemoryAnnotations, MemoryTasks},
@@ -91,6 +99,7 @@ fn every_resource_shape_is_send_sync_static() {
     assert_send_sync_static::<
         TasksResource<dyn DynTaskQueries, AnnotationService<MemoryAnnotations>>,
     >();
+    assert_send_sync_static::<TasksResource<dyn DynTaskQueries, dyn DynTaskAnnotations>>();
     assert_send_sync_static::<ErasedTasksResource>();
 }
 

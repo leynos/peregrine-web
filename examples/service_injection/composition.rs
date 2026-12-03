@@ -238,7 +238,7 @@ fn register_arms(
             "H",
             Arc::new(TasksResource::new(
                 erased_second,
-                Arc::clone(&annotations),
+                Arc::clone(&annotations) as Arc<dyn DynTaskAnnotations>,
                 Arc::new(()),
                 resource_policy(),
             )),
