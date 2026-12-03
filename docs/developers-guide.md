@@ -491,6 +491,24 @@ fetch first. The estate lint rule `nested-cargo-offline-tests` checks both
 halves. No Cargo configuration file here sets `build.target`; if one ever does,
 the fetch must name that target too.
 
+## Nested builds before the tests
+
+Two test binaries start nested builds inside their own timed bodies:
+`ownership_contract` compiles every UI fixture through `trybuild`, and
+`resource_policy_example_executable` builds the published example.
+`make prepare-nested-builds` pays for both, with no wall-clock cap, through
+`prepare-ownership-contract` and `prepare-resource-policy-example`. A nextest
+kill timer on that wait cancelled whole runs with no test executed when a
+shared compile pool was saturated, so the CI job ceiling and the 60-minute
+`global-timeout` bound the warm-up instead, and a failing warm-up fails with
+its own error. `make test` depends on the target and sets
+`NESTED_BUILDS_PREPARED`. A direct or coverage `cargo nextest run` runs the
+matching setup script in `.config/nextest.toml`, which delegates to the same
+target with `NESTED_WARMUP_INHERIT=1` (so the warm-up builds under exactly the
+caller's environment) and carries no `terminate-after`. Such a run still pays
+for the delegated warm-up inside `global-timeout`; that is the remaining limit,
+and `make test` is not exposed to it.
+
 ## The experimental spike module
 
 `src/spike/` is the compile-time specimen roadmap task 1.1.3 left behind. It is
