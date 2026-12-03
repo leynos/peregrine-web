@@ -23,18 +23,21 @@ global-timeout = "60m"
 # Nested builds are prepared before the timed tests start (Concordat NC-010).
 # `ownership_contract` compiles every UI fixture through `trybuild`, and
 # `resource_policy_example_executable` builds the published example, each inside
-# the test's own deadline. These scripts run each test's own target once before
-# any test starts, under an allowance of their own, so the timed bodies find the
-# builds done. Each takes the caller's environment (flags, `CARGO_TARGET_DIR`),
-# and every command is `--frozen` because `make test` fetches first. A failing
-# warm-up fails the script, and nextest then reports that test's own output.
+# the test's own deadline. `make prepare-nested-builds` pays for both with no
+# wall-clock cap, and `make test` runs it first: on a saturated host the wait
+# for a compile slot can outlast any fixed allowance, and a kill timer on that
+# wait cancels the run with no test executed. These scripts only cover a direct
+# `cargo nextest run` (or a coverage run): they delegate to the matching target,
+# with no `terminate-after`, unless `make test` already did the work (it sets
+# `NESTED_BUILDS_PREPARED`). `NESTED_WARMUP_INHERIT=1` makes the warm-up build
+# under exactly the caller's environment, so the timed tests reuse it. Such a
+# run still pays for the delegated warm-up inside `global-timeout`. A failing
+# warm-up fails the script, and nextest then reports that failure.
 [scripts.setup.warm-ownership-contract]
-command = "cargo test --frozen --test ownership_contract"
-slow-timeout = { period = "60s", terminate-after = 60 }
+command = ["sh", "-c", "[ -n \"$NESTED_BUILDS_PREPARED\" ] || exec make prepare-ownership-contract NESTED_WARMUP_INHERIT=1"]
 
 [scripts.setup.warm-resource-policy-example]
-command = "cargo build --frozen --example resource_policy_spike"
-slow-timeout = { period = "60s", terminate-after = 30 }
+command = ["sh", "-c", "[ -n \"$NESTED_BUILDS_PREPARED\" ] || exec make prepare-resource-policy-example NESTED_WARMUP_INHERIT=1"]
 
 [[profile.default.scripts]]
 filter = 'binary_id(=peregrine-web::ownership_contract)'

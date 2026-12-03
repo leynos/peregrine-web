@@ -4,6 +4,11 @@
 pub(super) const CARGO_SCRIPT: &str = r#"
 # `make test` fetches the locked dependencies first; that is not a gate stage.
 [ "${1:-}" != fetch ] || exit 0
+# Nor are the nested-build warm-ups `make test` runs before its tests: they
+# are neither a test run nor part of the order under test.
+case "$*" in
+  "test --frozen --test ownership_contract" | "build --frozen --example resource_policy_spike") exit 0 ;;
+esac
 stage=unexpected-cargo
 case "$1" in
   fmt)

@@ -7,7 +7,7 @@ MDTABLEFIX ?= mdtablefix
 MDTABLEFIX_SELECT = --git --include-untracked
 MDTABLEFIX_RULES = --wrap --renumber --breaks --ellipsis --fences
 
-.PHONY: help all clean test act-validation act-contract-smoke whitaker-driver-integration build release package coverage \
+.PHONY: help all clean test prepare-nested-builds prepare-ownership-contract prepare-resource-policy-example act-validation act-contract-smoke whitaker-driver-integration build release package coverage \
   lint lint-clippy lint-whitaker fmt check-fmt markdownlint spelling nixie \
   audit rust-audit install-build-tools check-build-tools check-nextest-version check-build-target-flags check-coverage-tools
 
@@ -98,9 +98,33 @@ check-nextest-version: ## Fail when the installed cargo-nextest is older than th
 		if [ "$$(printf '%s\n%s\n' "$(NEXTEST_MIN_VERSION)" "$(NEXTEST_VERSION)" | sort -V | head -n1)" != "$(NEXTEST_MIN_VERSION)" ]; then \
 			echo "cargo-nextest $(NEXTEST_VERSION) is older than $(NEXTEST_MIN_VERSION); upgrade it (cargo binstall cargo-nextest)" >&2; exit 1; fi;; esac
 
-test: check-build-tools check-nextest-version ## Run tests with warnings treated as errors
+# Pay for the nested builds that two test binaries start inside their own timed
+# bodies, with no wall-clock cap: on a saturated host the wait for a compile
+# slot can outlast any fixed allowance, and the CI job ceiling and the nextest
+# `global-timeout` bound the run instead. `make test` adds the development flags
+# to any inherited `RUSTFLAGS`; a nextest setup script that delegates here for a
+# direct or coverage run passes `NESTED_WARMUP_INHERIT=1`, so the warm-up builds
+# under exactly the caller's environment (an unset `RUSTFLAGS` stays unset and
+# `.cargo/config.toml` applies). Each target fetches first and then builds
+# `--frozen`. A failing warm-up fails with its own error.
+WARMUP_ENV = $(if $(NESTED_WARMUP_INHERIT),,RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(DEV_RUST_FLAGS)")
+
+prepare-ownership-contract: ## Warm the trybuild fixtures the ownership contract compiles
 	$(CARGO) fetch --locked --target "$${CARGO_BUILD_TARGET:-host-tuple}"
-	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(DEV_RUST_FLAGS)" $(CARGO) $(TEST_CMD) $(TEST_FLAGS) $(BUILD_JOBS)
+	$(WARMUP_ENV) $(CARGO) test --frozen --test ownership_contract $(BUILD_JOBS)
+
+prepare-resource-policy-example: ## Warm the example the resource-policy test runs
+	$(CARGO) fetch --locked --target "$${CARGO_BUILD_TARGET:-host-tuple}"
+	$(WARMUP_ENV) $(CARGO) build --frozen --example resource_policy_spike $(BUILD_JOBS)
+
+prepare-nested-builds: prepare-ownership-contract prepare-resource-policy-example ## Warm every nested build the tests start
+
+# `make test` always warms under its own flags, whatever the caller's
+# environment says: only a delegated nextest setup script inherits the caller's.
+test: override NESTED_WARMUP_INHERIT :=
+test: check-build-tools check-nextest-version prepare-nested-builds ## Run tests with warnings treated as errors
+	$(CARGO) fetch --locked --target "$${CARGO_BUILD_TARGET:-host-tuple}"
+	NESTED_BUILDS_PREPARED=1 RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(DEV_RUST_FLAGS)" $(CARGO) $(TEST_CMD) $(TEST_FLAGS) $(BUILD_JOBS)
 	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(DEV_RUST_FLAGS)" RUSTDOCFLAGS="$(RUSTDOC_FLAGS)" $(CARGO) test --doc --workspace --all-features
 	if [ "$(WITH_ACT)" = "1" ]; then $(MAKE) act-validation; fi
 
