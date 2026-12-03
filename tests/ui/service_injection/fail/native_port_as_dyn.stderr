@@ -1,0 +1,16 @@
+error[E0038]: the trait `TaskQueries` is not dyn compatible
+  --> tests/ui/service_injection/fail/native_port_as_dyn.rs:61:33
+   |
+61 | fn holds_native_port(_port: Arc<dyn TaskQueries>) {}
+   |                                 ^^^^^^^^^^^^^^^ `TaskQueries` is not dyn compatible
+   |
+note: for a trait to be dyn compatible it needs to allow building a vtable
+      for more information, visit <https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility>
+  --> tests/ui/service_injection/fail/native_port_as_dyn.rs:57:10
+   |
+51 | trait TaskQueries: Send + Sync {
+   |       ----------- this trait is not dyn compatible...
+...
+57 |     ) -> impl Future<Output = Result<TaskView, TaskError>> + Send + 'a;
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ...because method `view` references an `impl Trait` type in its return type
+   = help: consider moving `view` to another trait

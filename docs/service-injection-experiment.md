@@ -1,0 +1,400 @@
+# Service-injection experiment (E1)
+
+This document is the evidence ledger for experiment E1, roadmap task 1.3.1. It
+records the pre-registered shapes and counting rules, the compile-time and
+runtime evidence, the measured change surface for three resource-wiring arms
+and four framework comparators, and the boundary that
+[ADR 009](adrs/adr-0009-resource-service-storage.md) retains. It does not
+describe a framework API. The specimen under `examples/service_injection/` is
+an experiment, and nothing in it carries a stability promise.
+
+The [hexagonal application case study](hexagonal-application-case-study.md)
+defines E1 and hypothesis H1;
+[ADR 004](adrs/adr-0004-application-port-boundaries.md) states the proposed
+port boundary. Neither has measured the claim that resource-local injection
+reduces forwarding and the number of files changed when one dependency is
+added. This ledger records that measurement and its limits.
+
+## Purpose
+
+A resource is an inbound adapter that owns the application services it needs,
+supplied by an application composition root. The case study names two ways a
+resource can hold such a service: as a concrete type with static dispatch, or
+through an application-owned trait object with an explicit async erasure
+strategy. E1 compiles both, measures the change surface when a dependency is
+added, and compares the result with equivalent Actix, Wildside-style, and
+Falcon wiring.
+
+## Arms
+
+Three arms share the specimen's application code. Only their resource wiring
+differs.
+
+| Arm | Resource shape                           | Service storage                                    | Dispatch               |
+| --- | ---------------------------------------- | -------------------------------------------------- | ---------------------- |
+| G   | `TasksResource<S: ?Sized + TaskQueries>` | `Arc<S>` with `S = TaskService<R>`                 | Static (monomorphized) |
+| H   | `TasksResource<dyn DynTaskQueries>`      | `Arc<dyn DynTaskQueries>` through a forward bridge | Dynamic                |
+| E   | `ErasedTasksResource`                    | `Arc<dyn DynTaskQueries>`                          | Dynamic                |
+
+_Table 1: The three measured resource-wiring arms._
+
+Arm G is the generic best case: no allocation and no bridge. Arm H is the case
+study's own `TasksResource<dyn TaskCommands>` shape, reached through a reverse
+bridge so the generic resource accepts the erased object. Arm E is the
+non-generic resource whose constructor names the port trait and which has no
+type parameters. Arm E also has a best case where a service implements the
+erased port directly with no bridge; that shape is compiled as a pass fixture
+and reported as a secondary measure, but the runnable specimen uses the forward
+bridge so one concrete service serves every arm.
+
+## Pre-registered measures
+
+The comparison base is `base=$(git merge-base HEAD origin/main)`. Counts are
+net lines (additions minus deletions) of committed changes; commit before
+counting so new files are included. This ExecPlan file is excluded from every
+count. Each category is enforced independently; spare capacity in one never
+offsets another.
+
+### Primary measures
+
+For each arm and scenario:
+
+1. Files changed: distinct files under `examples/service_injection/` in the
+   shared commit plus that arm's commit (`git show --numstat --format=`).
+2. Sites changed: distinct items edited or added (type definitions, impl
+   blocks, free functions, constructor call sites), counted from the same
+   diffs. This measure does not depend on file layout.
+3. Authored forwarding functions: application-authored functions or impl
+   methods whose body only calls one other function with the same semantic
+   arguments, adding at most boxing, `Arc` cloning, or a type conversion, and
+   no decision or projection, on the call path from the adapter responder body
+   to the use-case body. Framework dispatch and macro expansion are excluded.
+4. Diagnostic names the dependency: yes when the text from the first `error[`
+   line up to the next `error` line in that arm's
+   `missing_dependency_*.stderr`, including `note:` and `help:` lines, contains
+   the port trait identifier (`TaskAnnotations` or `DynTaskAnnotations`);
+   otherwise no. Arm H shares arm G's constructor and its result.
+
+### Secondary measures
+
+Reported, not decisive: erasure artefacts (bridge or erased-port methods per
+port; arm E's best case without the forward bridge is reported here); type
+parameter lists touched; primary error code and diagnostic line count;
+missing-dependency detection time (compile, startup, or request); whether a
+universal façade, container, or application-context trait was needed (yes or no
+with evidence).
+
+### Scenarios
+
+The shapes are fixed before measurement:
+
+- `S-driven`: add a driven `Clock` port (native, `+ Send`) used by
+  `TaskService`, which becomes `TaskService<R, C>`; `TaskView` gains an `as_of`
+  field.
+- `S-driving`: add a driving `TaskAnnotations` port (native, `+ Send`) so the
+  response includes an annotation count. `TasksResource<S: ?Sized>` becomes
+  `TasksResource<S: ?Sized, A: ?Sized>` with a positional `annotations: Arc<A>`
+  constructor argument; `ErasedTasksResource` gains a positional
+  `annotations: Arc<dyn DynTaskAnnotations>`. The arm commits add the field,
+  constructor argument, and awaited port call while the response body stays
+  unchanged; a second shared commit then makes the count part of every arm's
+  response at once, so each measurement commit keeps the arms equivalent. The
+  `S-driving` shared measure is the union of both shared commits.
+
+Commit discipline: shared commits contain only items every arm uses (native
+ports, services, outbound adapters, composition-root wiring of shared
+services). Erased ports and both bridges go in the arm H or arm E commit that
+first needs them. Each measurement commit carries a trailer
+`E1-Measurement: <scenario>/<shared|G|H|E>`.
+
+### Decision rule
+
+Let "generic wiring" be the better of arms G and H on each measure. Retain
+generic wiring as the documented default only if, in both scenarios, it is no
+worse than arm E on every primary measure and strictly better on at least one.
+Otherwise, including any full tie, document arm E (`Arc<dyn Port>` in a
+non-generic resource) as the default, with concrete storage permitted where an
+application needs it. Arm E is the clearer boundary by declaration made before
+measurement, because its constructor names the port trait and it has no type
+parameters.
+
+### H1 verdict rule
+
+For each comparator, classify the retained Peregrine arm as "saves" (strictly
+fewer files changed and no more authored forwarding functions), "worse" (more
+files changed or more authored forwarding functions), or "parity" (otherwise).
+H1 is supported only if the retained arm saves against (a) and (d), reaches
+parity or better against (b) and (c), and detects a missing dependency no later
+than any comparator. Otherwise record H1 as revised, using the per-comparator
+verdicts as the revised wording. If a universal façade, container, or
+application-context trait was needed, H1 is rejected regardless of counts.
+
+## Fixture evidence
+
+The compile-time lemmas are decided by the compiler; the fixtures observe that
+decision. Every negative has a positive sibling differing in one named respect,
+a paired control (the mutation compiles when undone), and a reviewed primary
+error code. The `.stderr` files are the reviewed baselines for the pinned
+compiler.
+
+| Fixture                                    | Kind | Sibling and single difference                                    | Observed diagnostic                                                             |
+| ------------------------------------------ | ---- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `heterogeneous_service_storage`            | Pass | All three arms in one `Vec<Arc<dyn Resource>>`                   | Compiles                                                                        |
+| `generic_only_native_port`                 | Pass | Arm G alone, no bridges                                          | Compiles                                                                        |
+| `erased_only_port`                         | Pass | Arm E's best case, no native trait or bridge                     | Compiles                                                                        |
+| `non_send_erased_port_future`              | Fail | `erased_only_port` minus `+ Send` on `PortFuture`                | `E0277`: `dyn Future<…>` cannot be sent, on `require_send`                      |
+| `non_send_native_port_future`              | Fail | `generic_only_native_port` minus `+ Send` on `TaskQueries::view` | future cannot be sent between threads safely, in `TasksResource::get`           |
+| `native_port_as_dyn`                       | Fail | `erased_only_port` naming `Arc<dyn TaskQueries>`                 | `E0038`: the trait `TaskQueries` is not dyn compatible                          |
+| `rc_backed_service`                        | Fail | `generic_only_native_port` with `Rc` in the service              | `E0277`: `Rc<String>` can be neither shared nor sent, at the `TaskQueries` impl |
+| `direct_erased_impl_conflicts_with_bridge` | Fail | `heterogeneous_service_storage` with a dual-port service         | `E0119`: conflicting `DynTaskQueries` implementations for `DualService`         |
+| `missing_dependency_generic`               | Fail | Real arm G constructor without its annotations argument          | `E0061`                                                                         |
+| `missing_dependency_erased`                | Fail | Real arm E constructor without its annotations argument          | `E0061`                                                                         |
+
+_Table 2: Compile-time fixtures and the pinned compiler's reviewed diagnostics._
+
+Paired controls: undoing each fail fixture's mutation yields trybuild's
+"expected compile failure, but compiled successfully", recorded in the
+transcripts below.
+
+### Red and control transcripts
+
+Each fail fixture was first compiled with its mutation present. `trybuild`
+reported the primary error in Table 2 and wrote the reviewed `.stderr` baseline
+under `TRYBUILD=overwrite`. The mutation was then undone in the working tree
+and the same test re-run. `trybuild` reported `5 of 8 tests failed`: all five
+fail fixtures compiled, so each baseline exists because of its named mutation
+rather than an unrelated defect.
+
+```plaintext
+test pass/erased_only_port.rs [should pass] ... ok
+test pass/generic_only_native_port.rs [should pass] ... ok
+test pass/heterogeneous_service_storage.rs [should pass] ... ok
+test fail/direct_erased_impl_conflicts_with_bridge.rs [should fail to compile] ...
+Expected test case to fail to compile, but it succeeded.
+test fail/native_port_as_dyn.rs [should fail to compile] ... mismatch
+test fail/non_send_erased_port_future.rs [should fail to compile] ... error
+Expected test case to fail to compile, but it succeeded.
+test fail/non_send_native_port_future.rs [should fail to compile] ... mismatch
+test fail/rc_backed_service.rs [should fail to compile] ... error
+Expected test case to fail to compile, but it succeeded.
+thread 'service_injection_contract_holds' panicked: 5 of 8 tests failed
+```
+
+The two `mismatch` rows compare the reviewed baseline with an empty actual
+stderr, because the mutated code compiled; they are the same control result.
+
+## Dependency admission
+
+E1 adds one crate: `insta = { version = "1.49.0", default-features = false }`
+as a development dependency. It is admitted with a caret floor that compiles, a
+licence inside the dependency baseline's allow-list, and default features off.
+`insta` 1.49.0 was the newest release when the manifest changed; it is
+Apache-2.0 with `rust-version` 1.66.0, and its only default feature enables
+terminal colour output, which plain-text snapshots do not need. With
+`default-features = false` it adds `insta` and `similar` to `Cargo.lock` and
+reuses the locked `once_cell` and `tempfile`. Both licences are Apache-2.0. A
+clean-environment `cargo fetch` added exactly those two packages (18 lines); no
+shared package version changed.
+
+E1 adds no `[features]` table, no optional dependency, no runtime dependency, no
+`build.rs`, and no feature on an existing dependency, so it fits roadmap
+1.2.1's decision D7. The 1.2.1 plan (PR #56) was still open when this ledger
+was written; the facts above are recorded in its register's field names so that
+plan can absorb them. Q-INSTA remains open only for 1.2.1's own contract test.
+
+## Measurements
+
+The specimen file tree is frozen at the end of `EP-M2` and listed here.
+
+To be recorded at `EP-M3`.
+
+### `S-driven`
+
+To be recorded at `EP-M3`.
+
+### `S-driving`
+
+To be recorded at `EP-M3`.
+
+## Comparators
+
+Role lists are declared before counting for each scenario.
+
+| Role                   | Meaning                                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------- |
+| Dependency declaration | The port or type the application adds.                                                   |
+| Holder field           | The struct or state field that retains the dependency.                                   |
+| Holder construction    | The constructor, builder, or registration call that accepts the dependency.              |
+| Forwarding method      | An application-authored method that only calls another with the same semantic arguments. |
+| Composition wiring     | The root that constructs the dependency and passes it on.                                |
+| Handler signature      | The extraction or constructor parameter the inbound adapter names for the dependency.    |
+| Call site              | The line that invokes the dependency from the adapter.                                   |
+
+_Table 3: Roles counted for every arm and comparator._
+
+### (a) Actix application-wide façade
+
+Corbusier's shape: an `ApiState` holding `Arc<dyn …>` façades that forward to
+services, injected once through `App::app_data`. This is the strong comparator
+for application-wide wiring.
+
+```rust
+pub struct ApiState {
+    pub tasks: Arc<dyn TaskApplication>,
+    // One new field per dependency.
+}
+
+impl ApiState {
+    pub fn new(tasks: Arc<dyn TaskApplication>) -> Self { Self { tasks } }
+}
+
+// One forwarding method per application operation.
+#[async_trait]
+impl TaskApplication for TaskService {
+    async fn get_task(&self, ctx: &RequestContext, id: TaskId) -> Result<Task, TaskError> {
+        self.get_by_id(ctx, id).await
+    }
+}
+
+App::new().app_data(web::Data::new(ApiState::new(tasks)));
+```
+
+Roles touched when one dependency is added: declaration, holder field, holder
+construction, forwarding method (one per operation), composition wiring, and
+call site. The handler signature is `web::Data<ApiState>` and does not change.
+
+Observed on Corbusier `19e1dafd…` (not normalized): `src/http_api/state.rs`
+holds the struct, constructor, and every façade trait and impl;
+`src/http_api/routes/tasks.rs` handlers extract `web::Data<ApiState>` and call
+`state.tasks.<method>`. An equivalent port addition touches two files in the
+API crate plus the composition root, and adds one forwarding method per
+operation.
+
+### (b) Actix resource-local data
+
+`web::resource(…).app_data(Data::from(arc))` with `Data<dyn T>` extraction.
+This is the strong comparator for resource-local injection, because Actix
+already permits every resource to hold its own dependency.
+
+```rust
+App::new().service(
+    web::resource("/tasks/{id}")
+        .app_data(web::Data::from(tasks.clone()))
+        .route(web::get().to(get_task)),
+);
+
+async fn get_task(state: web::Data<dyn TaskQueries>, path: web::Path<u64>)
+    -> actix_web::Result<web::Json<TaskView>> { /* … */ }
+```
+
+Roles touched: declaration, holder construction (`app_data` per resource),
+composition wiring, handler signature (`Data<dyn T>` per handler), and call
+site. There is no shared holder field and no forwarding method.
+
+No pinned consumer in the case study uses this shape; the role list is the
+sketch above.
+
+### (c) Falcon ASGI resource
+
+A Falcon resource class with constructor injection, constructed in `create_app`
+before `add_route`. The Falcon 4.4 ASGI tutorial constructs
+`Images(config, store)` inside `create_app`; the WSGI tutorial shows that
+omitting a constructor argument raises `TypeError` when the resource is
+constructed at startup. The `TypeError` evidence is cited from the WSGI
+tutorial, which demonstrates the same Python constructor rule; the ASGI
+tutorial itself does not contain that example.
+
+```python
+class TasksResource:
+    def __init__(self, tasks: TaskQueries, annotations: TaskAnnotations) -> None:
+        self._tasks = tasks
+        self._annotations = annotations
+
+
+def create_app() -> falcon.asgi.App:
+    tasks = TaskService(store)
+    annotations = AnnotationService(store)
+    app = falcon.asgi.App()
+    app.add_route("/tasks/{task_id}", TasksResource(tasks, annotations))
+    return app
+```
+
+Roles touched: declaration, holder construction (constructor parameter and the
+`create_app` call), composition wiring (`create_app`), handler signature
+(constructor), and call site. There is no forwarding method.
+
+Observed on Episodic `0740f26…` (not normalized): `episodic/api/app.py` defines
+`ApiDependencies` and `create_app`, constructs every resource with its
+dependencies, and calls `add_route`; `episodic/api/resources/base.py` stores
+the unit-of-work factory in the resource constructor. An equivalent dependency
+addition touches `ApiDependencies`, `create_app`, and each resource constructor
+and `add_route` call that needs it.
+
+### (d) Wildside state bundle
+
+`HttpState` and `HttpStatePorts` package construction, and handlers read the
+shared bundle. This is the comparator for a builder-based bundle.
+
+```rust
+pub struct HttpStatePorts {
+    pub tasks: Arc<dyn TaskQueries>,
+    // One new field per dependency.
+}
+
+pub struct HttpState {
+    pub tasks: Arc<dyn TaskQueries>,
+    // Every port is copied into the bundle.
+}
+
+impl HttpState {
+    pub fn new(ports: HttpStatePorts) -> Self { Self { tasks: ports.tasks } }
+    pub fn new_with_extra(ports: HttpStatePorts, extra: HttpStateExtraPorts) -> Self { /* … */ }
+}
+```
+
+Roles touched: declaration, holder field (ports and state), holder construction
+(both constructors and the builder), composition wiring, handler signature
+(bundle extraction), and call site. There is no forwarding method.
+
+Observed on Wildside `095178b…` (not normalized):
+`backend/src/inbound/http/state.rs` defines `HttpStatePorts` (11 fields),
+`HttpStateExtraPorts` (5 fields), and `HttpState` (16 fields), with `new` and
+`new_with_extra` copying each field; `backend/src/server/state_builders.rs`
+assembles the bundle. An equivalent port addition touches the ports struct, the
+state struct, both constructors, the builder, and the composition root.
+
+The comparator sketches are uncompiled documentation. Where pinned consumer
+sources can be read, the observed files and sites are reported separately and
+labelled "observed, not normalized".
+
+Sources checked on 2026-12-03:
+
+- Actix `web::Data`:
+  <https://docs.rs/actix-web/latest/actix_web/web/struct.Data.html> (actix-web
+  4.20.0 documentation). It records the `Arc` wrapper, the `App`, `Scope`, and
+  `Resource` registration points, `Data::from(Arc<dyn T>)`, and the 500
+  response for missing route data.
+- Falcon ASGI tutorial:
+  <https://falcon.readthedocs.io/en/stable/user/tutorial-asgi.html> (Falcon
+  4.4.0). It constructs `Images(config, store)` inside `create_app`.
+- Falcon WSGI tutorial:
+  <https://falcon.readthedocs.io/en/stable/user/tutorial.html> (Falcon 4.4.0).
+  It records the `TypeError` raised when a constructor argument is missing.
+
+## Decision
+
+To be recorded at `EP-M4`.
+
+## H1 verdict
+
+To be recorded at `EP-M4`.
+
+## Limits
+
+- The specimen is one bounded application; it cannot establish that every
+  consumer migrates without broader work.
+- Dynamic dispatch and future allocation are accepted costs, per the terms of
+  reference; static dispatch is not a benefit the project values on its own.
+- No runtime-performance or code-size claim is made.
+- The comparator sketches are uncompiled; they show wiring shape, not measured
+  framework builds.
