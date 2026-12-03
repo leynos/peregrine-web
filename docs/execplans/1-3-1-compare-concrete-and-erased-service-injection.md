@@ -288,6 +288,12 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
   - [x] (2026-12-03) `insta` 1.49.0 admitted with default features off; the
     lockfile gained exactly `insta` and `similar`. The 18-row outcome snapshot
     was written, reviewed, and rechecked without `INSTA_UPDATE`.
+  - [x] (2026-12-03) All five gates passed on the `EP-M0`–`EP-M2` working tree:
+    `check-fmt`; `lint` including the first complete `lint-whitaker` run;
+    `test` with 377/377 nextest tests (1 skipped) and 26 doctests;
+    `markdownlint` with spelling; and `nixie`. Commits: `284881f` (compile
+    contract), `dd24df1` (specimen and runtime witnesses), `fd62d8f`
+    (property and seeded faults), `42bbace` (layering and executable).
 - [ ] `EP-M3` change-surface measurement.
 - [ ] `EP-M4` decision, documentation, and roadmap closure.
 
