@@ -29,9 +29,17 @@ use peregrine_web::spike::{
 };
 
 use super::{
-    application::{DynTaskQueries, Task, TaskId, TaskService, TenantId, Timestamp},
+    application::{
+        AnnotationService,
+        DynTaskQueries,
+        Task,
+        TaskId,
+        TaskService,
+        TenantId,
+        Timestamp,
+    },
     http_adapter::{ErasedTasksResource, TasksResource, resource_policy},
-    outbound::{FixedClock, MemoryTasks},
+    outbound::{FixedClock, MemoryAnnotations, MemoryTasks},
 };
 
 /// The fixed instant every demonstrated view reports.
@@ -205,6 +213,7 @@ fn register_arms(
     runner: &ResourceRunner,
 ) -> Result<Vec<(&'static str, RegisteredResource)>, DemonstrationError> {
     let store = Arc::new(sample_store());
+    let _annotations = Arc::new(AnnotationService::new(Arc::new(sample_annotations())));
     let clock = Arc::new(FixedClock::new(Timestamp::new(AS_OF_SECONDS)));
     let first = Arc::new(TaskService::new(Arc::clone(&store), Arc::clone(&clock)));
     let second = Arc::new(TaskService::new(store, clock));
@@ -249,6 +258,11 @@ fn register_arms(
                 .map_err(|source| DemonstrationError::Registration { arm, source })
         })
         .collect()
+}
+
+/// Builds the annotation counts every arm's store reads.
+fn sample_annotations() -> MemoryAnnotations {
+    MemoryAnnotations::new([(TaskId::new(7), 3), (TaskId::new(12), 1)])
 }
 
 /// Builds the store every arm reads.
