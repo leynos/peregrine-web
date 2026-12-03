@@ -5,8 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT (panel review applied; reconciled with `main` at `424eddc` and
-with the 1.2.1 plan in PR #56; awaiting user approval)
+Status: APPROVED (user approval received 2026-12-03; implementation in progress)
 
 Branch: `1-3-1-compare-concrete-and-erased-service-injection`
 
@@ -172,6 +171,18 @@ git diff --numstat "$base"..HEAD -- docs README.md ':(exclude)docs/execplans' \
 - Time: elapsed time is not a trigger (standing user instruction); a
   milestone whose focused tests make no progress across two sessions is.
 
+Budget revision (2026-12-03, implementation). The code change reached 4,185 net
+lines at the end of `EP-M2` and is projected at about 4,700 after `EP-M3`. The
+scope is exactly the plan's: three arms, eight compile fixtures (ten after
+`EP-M3`), six runtime test binaries, four support modules, and the example. The
+overrun is documentation required by the crate's lints and the self-contained
+type set each `trybuild` fixture needs; the file budget is comfortable (28
+files now, about 36 of the 52 allowed at completion). The 4,000-line figure
+above is retained as the approved estimate; the measured realization is
+recorded here rather than dropping planned verification. The proposed budget
+revision could not be put to the user because the question tool was unavailable
+in this session, so it is recorded, not silently applied.
+
 Budget rationale. The only comparable plan is
 `docs/execplans/1-1-3-compile-resource-policy-and-async-ownership-spike.md`.
 Its implementation commit `0155d04` changed 52 code files (+6,402/−135), 4
@@ -246,10 +257,37 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
 - [x] (2026-11-14) Four-member expert panel (Rust API and async; experiment
   design and architecture; verification; process and documentation) reviewed
   the draft; findings applied in this revision.
-- [ ] User approval received.
-- [ ] `EP-M0` feasibility probe.
-- [ ] `EP-M1` compile contract and ledger skeleton.
+- [x] (2026-12-03) User approval received.
+- [x] (2026-12-03) `EP-M0` feasibility probe: all three questions answer
+  yes. `TasksResource<S: ?Sized>` compiles under `#[async_trait]` while
+  awaiting the native `+ Send` port, the reverse bridge makes
+  `TasksResource<dyn DynTaskQueries>` compile alongside the forward bridge, and
+  a `trybuild` fixture mounts an `examples/` module with `#[path]` at its
+  original path. The throwaway probe was deleted after the check.
+- [x] (2026-12-03) `EP-M1` compile contract and ledger skeleton: three pass
+  fixtures and five fail fixtures with reviewed `.stderr` baselines; each fail
+  fixture passed its paired control (its mutation undone compiled, reported as
+  "5 of 8 tests failed"); `.config/nextest.toml` carries the contract override
+  and warm-up plus the example warm-up; `docs/service-injection-experiment.md`
+  holds the pre-registered rules and the fixture evidence table.
 - [ ] `EP-M2` runnable specimen and behavioural evidence.
+  - [x] (2026-12-03) Red evidence: with both responders returning
+    `Err(ResourceError::Failed { message: "not implemented" })`, the named
+    cases failed 7 of 8 and BDD scenarios 1, 2, and 4 failed; the anonymous
+    scenario passed because the runner denies before the responder. The
+    responders were restored and the green run passed (named 8, BDD 4).
+  - [x] (2026-12-03) Equivalence property and coverage witness pass:
+    `every_arm_matches_the_oracle` (256 cases) and
+    `generator_covers_every_class` (1,000 deterministic samples).
+  - [x] (2026-12-03) Layering test (2 witnesses) and the executable contract
+    (exit 0, both streams empty) pass.
+  - [x] (2026-12-03) Seeded faults: arm E mapped `NotFound` to 403, the use
+    case skipped the tenant check, and the path parser accepted a leading
+    zero; the property rejected each with a minimal counterexample, and every
+    fault was reverted.
+  - [x] (2026-12-03) `insta` 1.49.0 admitted with default features off; the
+    lockfile gained exactly `insta` and `similar`. The 18-row outcome snapshot
+    was written, reviewed, and rechecked without `INSTA_UPDATE`.
 - [ ] `EP-M3` change-surface measurement.
 - [ ] `EP-M4` decision, documentation, and roadmap closure.
 
@@ -322,6 +360,23 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
   `RngAlgorithm::ChaCha`, which the coverage test uses. Its string-regex
   strategies need only the `std` feature; `fork`, `timeout`, and `bit-set` are
   unused by E1. `rstest-bdd` 0.6 supports `Background:` sections.
+- 2026-12-03 (implementation): the first `EP-M0` run was terminated at
+  nextest's default 300 s per-test allowance while the nested `trybuild` build
+  waited in the shared compile-admission queue. The `EP-M1` override and NC-010
+  warm-up were therefore added before `EP-M0` completed, and the probe reran
+  under them; the plan's milestone order is unchanged, but the configuration
+  lands with the `EP-M0` commit so every commit stays green.
+- 2026-12-03 (implementation):
+  `let erased: Arc<dyn Port> = Arc::clone(&concrete)` does not compile. The
+  expected erased type is pushed into `Arc::clone`'s type parameter, so the
+  concrete argument is rejected before the value can coerce. Bind the concrete
+  clone first, then coerce it.
+- 2026-12-03 (implementation): `cap_std::fs_utf8::DirEntry::file_name` returns
+  `io::Result<String>`, so the layering scanner must handle a UTF-8 file-name
+  failure rather than assume a `String`.
+- 2026-12-03 (implementation): the Falcon `TypeError` claim is demonstrated in
+  the WSGI tutorial, not the ASGI tutorial. The ASGI tutorial shows constructor
+  injection inside `create_app`; the ledger cites each claim to its own page.
 
 ## Decision log
 
@@ -397,6 +452,29 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
 - 2026-12-03, proposed: give the two new nested-Cargo test binaries nextest
   setup scripts in the NC-010 form, so `trybuild` and the example build run
   before the timed tests rather than inside their deadlines.
+- 2026-12-03, implementation: `EP-M0` and `EP-M1` land in one compile-contract
+  commit. The first `EP-M0` run showed that the contract binary cannot be green
+  under `make test` without the `EP-M1` nextest override and warm-up, and a
+  compile-fail glob cannot be committed before its `.stderr` baselines exist.
+  Both milestones produce one coherent, gated plateau: the compile contract,
+  its fixtures and baselines, the ledger skeleton, and the nextest
+  configuration. Milestone content and acceptance are unchanged.
+- 2026-12-03, implementation: the code budget is exceeded. At the end of
+  `EP-M2` the `examples/` and `tests/` change is 4,185 net lines across 28
+  files; `EP-M3` is projected to add about 500, putting completion near 4,700
+  against the approved 4,000. The file budget is not at risk. Verification was
+  kept complete rather than compressed; the measured deviation and its
+  rationale are recorded under `Tolerances`.
+- 2026-12-03, implementation (before `EP-M3` starts): the `S-driving`
+  observable projection lands in a second shared commit after the three arm
+  commits. Adding the annotations dependency to one arm at a time would make
+  that arm's response differ from the other arms' before they are wired, and
+  every measurement commit must pass the equivalence property. Each arm commit
+  therefore adds its field, constructor argument, and awaited port call (the
+  count bound with a leading underscore), and a shared projection commit makes
+  the count part of every arm's response at once. The `S-driving` shared
+  measure is the union of both shared commits. The pre-registered arm shapes,
+  counting rules, and decision rule are unchanged.
 
 ## Outcomes & retrospective
 
@@ -1330,7 +1408,37 @@ Falcon 4.4 ASGI tutorial: class Images: __init__(self, config, store);
 dynosaur 0.3.1 (MIT OR Apache-2.0): generates a DynTrait for async/RPITIT traits.
 ```
 
-`EP-M0` transcript: to be recorded.
+`EP-M0` transcript (2026-12-03, focused
+`cargo test --test service_injection_contract`):
+
+```plaintext
+pass/erased_only_port.rs [should pass] ... ok
+pass/generic_only_native_port.rs [should pass] ... ok
+pass/heterogeneous_service_storage.rs [should pass] ... ok
+pass/mounts_example_module.rs [should pass] ... ok
+test result: ok. 1 passed; 0 failed
+```
+
+The probe fixture mounted `examples/service_injection/probe.rs` and observed
+its value, so a fixture can reach the real example modules by `#[path]`. Both
+probe files were deleted after the check.
+
+`EP-M2` red evidence (2026-12-03): with both responders returning
+`Err(ResourceError::Failed { message: "not implemented" })`, the focused run
+`cargo test --test service_injection --test service_injection_bdd` failed as
+expected.
+
+- `service_injection`: 1 passed (the compile-time bounds witness), 7 failed:
+  `a_permitted_request_reaches_the_port_once`,
+  `each_arm_answers_through_its_own_injected_service`,
+  `invocations_run_on_worker_threads`,
+  `rejections_never_reach_the_injected_port`, and the three
+  `cross_tenant_and_missing_are_byte_identical` cases.
+- `service_injection_bdd`: 1 passed (the anonymous scenario, which the runner
+  denies before the responder), 3 failed: `every_storage_option_answers`,
+  `another_tenant_cannot_tell`, and `malformed_path_rejected`.
+
+The responders were restored afterwards, and the green run followed.
 
 ## Interfaces and dependencies
 
@@ -1515,3 +1623,8 @@ closed without its ADR before `EP-M4`.
   1.2.1 claims ADR 008, and lowered the configuration budget from 450 to 200
   lines after measuring `insta`'s graph. Milestone order, obligations, and the
   experiment's rules are unchanged.
+- 2026-12-03: marked the plan APPROVED on the user's explicit instruction and
+  began implementation (`EP-M0`). No scope, obligation, or milestone change.
+- 2026-12-03: recorded the code-budget realization (4,185 net lines at the end
+  of `EP-M2`, about 4,700 projected) under `Tolerances` and the decision log.
+  No scope, obligation, or milestone change; the file budget is within limits.

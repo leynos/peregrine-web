@@ -1,0 +1,39 @@
+error[E0277]: `Rc<String>` cannot be shared between threads safely
+  --> tests/ui/service_injection/fail/rc_backed_service.rs:66:22
+   |
+66 | impl TaskQueries for RcService {
+   |                      ^^^^^^^^^ `Rc<String>` cannot be shared between threads safely
+   |
+   = help: within `RcService`, the trait `Sync` is not implemented for `Rc<String>`
+note: required because it appears within the type `RcService`
+  --> tests/ui/service_injection/fail/rc_backed_service.rs:63:5
+   |
+61 | struct RcService {
+62 |     /// Shared state that is neither `Send` nor `Sync`.
+63 |     shared: Rc<String>,
+   |     ^^^^^^^^^^^^^^^^^^ required by this field
+note: required by a bound in `TaskQueries`
+  --> tests/ui/service_injection/fail/rc_backed_service.rs:51:27
+   |
+51 | trait TaskQueries: Send + Sync {
+   |                           ^^^^ required by this bound in `TaskQueries`
+
+error[E0277]: `Rc<String>` cannot be sent between threads safely
+  --> tests/ui/service_injection/fail/rc_backed_service.rs:66:22
+   |
+66 | impl TaskQueries for RcService {
+   |                      ^^^^^^^^^ `Rc<String>` cannot be sent between threads safely
+   |
+   = help: within `RcService`, the trait `Send` is not implemented for `Rc<String>`
+note: required because it appears within the type `RcService`
+  --> tests/ui/service_injection/fail/rc_backed_service.rs:63:5
+   |
+61 | struct RcService {
+62 |     /// Shared state that is neither `Send` nor `Sync`.
+63 |     shared: Rc<String>,
+   |     ^^^^^^^^^^^^^^^^^^ required by this field
+note: required by a bound in `TaskQueries`
+  --> tests/ui/service_injection/fail/rc_backed_service.rs:51:20
+   |
+51 | trait TaskQueries: Send + Sync {
+   |                    ^^^^ required by this bound in `TaskQueries`
