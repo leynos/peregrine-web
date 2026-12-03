@@ -57,6 +57,18 @@ impl<T: TaskAnnotations> DynTaskAnnotations for T {
     }
 }
 
+/// The reverse bridge: the erased annotation object satisfies the native port.
+impl TaskAnnotations for dyn DynTaskAnnotations {
+    /// Returns the erased port's future where the native port is expected.
+    fn count<'a>(
+        &'a self,
+        context: &'a RequestContext,
+        id: TaskId,
+    ) -> impl Future<Output = u32> + Send + 'a {
+        DynTaskAnnotations::count(self, context, id)
+    }
+}
+
 /// The reverse bridge: the erased object satisfies the native port.
 impl TaskQueries for dyn DynTaskQueries {
     /// Returns the erased port's future where the native port is expected.
