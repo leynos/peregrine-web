@@ -9,7 +9,6 @@ pub mod annotations;
 pub mod clock;
 pub mod context;
 pub mod erased_ports;
-pub mod store;
 pub mod tasks;
 
 pub use self::{
@@ -17,6 +16,14 @@ pub use self::{
     clock::{Clock, Timestamp},
     context::{RequestContext, TenantId, UserId},
     erased_ports::{DynTaskAnnotations, DynTaskQueries},
-    store::StoreError,
-    tasks::{Task, TaskError, TaskId, TaskQueries, TaskRepository, TaskService, TaskView},
+    tasks::{
+        StoreError,
+        Task,
+        TaskError,
+        TaskId,
+        TaskQueries,
+        TaskRepository,
+        TaskService,
+        TaskView,
+    },
 };

@@ -20,6 +20,7 @@ use service_injection_fixtures::{
     PermitAuthenticated,
     TEST_NOW,
     assert_send_sync_static,
+    current_thread_runtime,
     invoke_one,
     register_get,
     sample_store,
@@ -45,6 +46,7 @@ use service_injection_specimen::{
         ArmOutcome,
         DemonstrationError,
         OutcomeRow,
+        demonstrate,
         validation::{check_agreement, validate_rows},
     },
     http_adapter::{ErasedTasksResource, TasksResource, resource_policy},
@@ -230,48 +232,78 @@ fn failed_rows_are_rejected() {
     );
 }
 
-/// Builds the three rows one case may contribute.
-fn complete_case(case: &'static str) -> [OutcomeRow; 3] {
-    ["G", "H", "E"].map(|arm| OutcomeRow::new(case, arm, ArmOutcome::Responded(200, Vec::new())))
-}
-
 /// Checks that the composition root rejects a case with a missing arm row.
 #[test]
 fn incomplete_cases_are_rejected() {
-    let rows = [
-        OutcomeRow::new("found", "G", ArmOutcome::Responded(200, Vec::new())),
-        OutcomeRow::new("found", "H", ArmOutcome::Responded(200, Vec::new())),
-    ];
-    let error = validate_rows(&rows).expect_err("a case with two rows must be rejected");
+    let runtime = current_thread_runtime();
+    let mut rows = runtime
+        .block_on(demonstrate())
+        .expect("the demonstration must agree");
+    rows.retain(|row| !(row.case() == "found" && row.arm() == "E"));
+    let error = validate_rows(&rows).expect_err("a case with two arms must be rejected");
+    let DemonstrationError::InvalidTable { message } = error else {
+        panic!("expected an invalid-table error");
+    };
     assert!(
-        matches!(error, DemonstrationError::InvalidTable { .. }),
-        "expected an invalid-table error, got {error:?}"
+        message.contains("missing the E arm"),
+        "the error must name the missing arm, got {message}"
     );
 }
 
-/// Checks that empty, short, duplicated, and unknown tables are rejected.
+/// Checks that each malformed table fails on its intended defect.
+///
+/// Every scenario starts from the complete demonstrated table and introduces
+/// exactly one defect, so a failure cannot be caused by an earlier check.
 #[test]
 fn malformed_tables_are_rejected() {
-    let mut unknown = complete_case("found").to_vec();
-    unknown.extend(complete_case("bogus"));
-    let scenarios: [(&str, Vec<OutcomeRow>); 4] = [
-        ("an empty table", Vec::new()),
-        ("a table missing cases", complete_case("found").to_vec()),
+    let runtime = current_thread_runtime();
+    let complete = runtime
+        .block_on(demonstrate())
+        .expect("the demonstration must agree");
+    let first_case = complete.first().expect("the table must have rows").case();
+    let missing_case: Vec<OutcomeRow> = complete
+        .iter()
+        .filter(|row| row.case() != first_case)
+        .cloned()
+        .collect();
+    let mut duplicate = complete.clone();
+    let repeated = duplicate.first().expect("the table must have rows").clone();
+    duplicate.push(repeated);
+    let mut unknown_case = complete.clone();
+    unknown_case.push(OutcomeRow::new(
+        "bogus",
+        "G",
+        ArmOutcome::Responded(200, Vec::new()),
+    ));
+    let mut unknown_arm = complete.clone();
+    unknown_arm.push(OutcomeRow::new(
+        first_case,
+        "Z",
+        ArmOutcome::Responded(200, Vec::new()),
+    ));
+    let scenarios: [(&str, Vec<OutcomeRow>, &str); 5] = [
+        ("an empty table", Vec::new(), "is missing from the table"),
         (
-            "a duplicated arm",
-            vec![
-                OutcomeRow::new("found", "G", ArmOutcome::Responded(200, Vec::new())),
-                OutcomeRow::new("found", "G", ArmOutcome::Responded(200, Vec::new())),
-                OutcomeRow::new("found", "H", ArmOutcome::Responded(200, Vec::new())),
-            ],
+            "a table missing a case",
+            missing_case,
+            "is missing from the table",
         ),
-        ("an unknown case", unknown),
+        ("a duplicated arm", duplicate, "has 2 rows for arm"),
+        (
+            "an unknown case",
+            unknown_case,
+            "is not part of the demonstration",
+        ),
+        ("an unknown arm", unknown_arm, "unknown arm Z"),
     ];
-    for (label, rows) in scenarios {
+    for (label, rows, expected) in scenarios {
         let error = validate_rows(&rows).expect_err("every malformed table must be rejected");
+        let DemonstrationError::InvalidTable { message } = error else {
+            panic!("{label} must produce an invalid-table error");
+        };
         assert!(
-            matches!(error, DemonstrationError::InvalidTable { .. }),
-            "{label} must produce an invalid-table error, got {error:?}"
+            message.contains(expected),
+            "{label} must report `{expected}`, got `{message}`"
         );
     }
 }

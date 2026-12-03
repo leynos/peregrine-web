@@ -148,13 +148,15 @@ pub fn generic_over_erased_resource(
     port: &Arc<CountingQueries>,
     annotations: &Arc<CountingAnnotations>,
 ) -> Arc<dyn Resource> {
-    // Bind the concrete clone first so the unsizing coercion applies to the
+    // Bind the concrete clones first so the unsizing coercion applies to the
     // value rather than being pushed into `Arc::clone`'s type parameter.
     let concrete: Arc<CountingQueries> = Arc::clone(port);
     let erased: Arc<dyn DynTaskQueries> = concrete;
+    let concrete_annotations: Arc<CountingAnnotations> = Arc::clone(annotations);
+    let erased_annotations: Arc<dyn DynTaskAnnotations> = concrete_annotations;
     Arc::new(TasksResource::new(
         erased,
-        Arc::clone(annotations),
+        erased_annotations,
         Arc::new(()),
         resource_policy(),
     ))

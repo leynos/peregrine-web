@@ -10,8 +10,16 @@ use std::{fmt, future::Future, sync::Arc};
 use super::{
     clock::{Clock, Timestamp},
     context::{RequestContext, TenantId, UserId},
-    store::StoreError,
 };
+
+/// A driven read store could not answer.
+///
+/// Both driven ports report this one failure shape: the store could not be
+/// read. The type deliberately carries no backend details; an adapter keeps
+/// its own diagnostics in logs rather than widening this contract.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[error("storage is unavailable")]
+pub struct StoreError;
 
 /// A task identifier.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

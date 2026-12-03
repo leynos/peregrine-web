@@ -502,9 +502,8 @@ through `trybuild`, and `resource_policy_example_executable` and
 `make prepare-nested-builds` pays for all four, with no wall-clock cap, through
 `prepare-ownership-contract`, `prepare-service-injection-contract`,
 `prepare-resource-policy-example`, and `prepare-service-injection-example`. A
-nextest
-kill timer on that wait cancelled whole runs with no test executed when a
-shared compile pool was saturated, so the CI job ceiling and the 60-minute
+nextest kill timer on that wait cancelled whole runs with no test executed when
+a shared compile pool was saturated, so the CI job ceiling and the 60-minute
 `global-timeout` bound the warm-up instead, and a failing warm-up fails with
 its own error. `make test` depends on the target and sets
 `NESTED_BUILDS_PREPARED`. A direct or coverage `cargo nextest run` runs the
