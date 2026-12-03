@@ -230,6 +230,11 @@ fn failed_rows_are_rejected() {
     );
 }
 
+/// Builds the three rows one case may contribute.
+fn complete_case(case: &'static str) -> [OutcomeRow; 3] {
+    ["G", "H", "E"].map(|arm| OutcomeRow::new(case, arm, ArmOutcome::Responded(200, Vec::new())))
+}
+
 /// Checks that the composition root rejects a case with a missing arm row.
 #[test]
 fn incomplete_cases_are_rejected() {
@@ -242,4 +247,31 @@ fn incomplete_cases_are_rejected() {
         matches!(error, DemonstrationError::InvalidTable { .. }),
         "expected an invalid-table error, got {error:?}"
     );
+}
+
+/// Checks that empty, short, duplicated, and unknown tables are rejected.
+#[test]
+fn malformed_tables_are_rejected() {
+    let mut unknown = complete_case("found").to_vec();
+    unknown.extend(complete_case("bogus"));
+    let scenarios: [(&str, Vec<OutcomeRow>); 4] = [
+        ("an empty table", Vec::new()),
+        ("a table missing cases", complete_case("found").to_vec()),
+        (
+            "a duplicated arm",
+            vec![
+                OutcomeRow::new("found", "G", ArmOutcome::Responded(200, Vec::new())),
+                OutcomeRow::new("found", "G", ArmOutcome::Responded(200, Vec::new())),
+                OutcomeRow::new("found", "H", ArmOutcome::Responded(200, Vec::new())),
+            ],
+        ),
+        ("an unknown case", unknown),
+    ];
+    for (label, rows) in scenarios {
+        let error = validate_rows(&rows).expect_err("every malformed table must be rejected");
+        assert!(
+            matches!(error, DemonstrationError::InvalidTable { .. }),
+            "{label} must produce an invalid-table error, got {error:?}"
+        );
+    }
 }

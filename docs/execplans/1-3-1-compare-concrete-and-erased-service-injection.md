@@ -176,27 +176,37 @@ git diff --numstat "$base"..HEAD -- docs README.md ':(exclude)docs/execplans' \
 Budget revision (2026-12-03, implementation). The completed code change is
 4,816 net lines across 44 files under `examples/` and `tests/`, against the
 approved 4,000 lines and 52 files. The scope is exactly the plan's: three arms,
-ten compile fixtures, six runtime test binaries, four support modules, and the
-example. The overrun (about 20%) is documentation required by the crate's lints
-and the self-contained type set each `trybuild` fixture needs; the file budget
-is comfortable (44 of 52). Configuration is 48 net lines across 3 files
-(approved 200/6) and documentation is about 1,000 net lines across 11 files
-(approved 1,400/16). The 4,000-line figure above is retained as the approved
-estimate; the measured realization is recorded here rather than dropping
-planned verification. The proposed budget revision could not be put to the user
-because the question tool was unavailable in this session, so it is recorded,
-not silently applied.
+ten compile fixtures, eight runtime test binaries, five support modules, and
+the example (the last counts include the publication-review repairs). The
+overrun (about 20%) is documentation required by the crate's lints and the
+self-contained type set each `trybuild` fixture needs; the file budget is
+comfortable (44 of 52). Configuration is 48 net lines across 3 files (approved
+200/6) and documentation is about 1,000 net lines across 11 files (approved
+1,400/16). The 4,000-line figure above is retained as the approved estimate;
+the measured realization is recorded here rather than dropping planned
+verification. The proposed budget revision could not be put to the user because
+the question tool was unavailable in this session, so it is recorded, not
+silently applied.
 
-Budget revision (2026-12-03, publication review). The review repair adds 385
-net code lines across 3 new files (`application/store.rs`,
-`composition/validation.rs`, and `service_injection_failures.rs`) plus edits to
-15 existing files, for 5,213 net lines across 47 files. Configuration gains one
-line and one file for the `rust-src` component (49 net/4 files), and
-documentation becomes 922 net lines across 12 files (approved 1,400/16). The
-repair is contract work found by publication review: explicit storage failure,
-an enforced annotation tenant rule, failing-path tests for the composition
-root, and a deterministic `trybuild` environment. The arm comparison and the
-retained decision are unchanged.
+Budget revision (2026-12-03, publication and assessment review). Re-running
+this section's counting commands at the final head gives 5,588 net code lines
+across 51 files (the 52-file budget still holds), 48 net configuration lines
+across 3 files, and 969 net documentation lines across 12 files. The completion
+measurement was 4,816/44; the publication repair and the assessment repair
+account for the difference. Earlier interim figures (5,265/49) predate the
+assessment repair, and the first 5,213/47 figure was miscomputed from a
+working-tree `git diff` that excluded new files; the plan's committed-diff
+command is authoritative. The `rust-src` line lives in `rust-toolchain.toml`,
+which this section's configuration command does not count, so configuration
+remains 48/3. The repair is contract work found by review: explicit storage
+failure, an enforced annotation tenant rule, failing-path tests for the
+composition root, an independent oracle and stronger table validation, and a
+deterministic `trybuild` environment. The arm comparison and the retained
+decision are unchanged. The question tool was attempted again at the assessment
+stage to put the overrun to the user and aborted without a prompt; the user's
+standing instruction to continue until completion or an intractable impasse
+remains the operative authority, and the measured realization is recorded here
+rather than silently applied.
 
 Budget rationale. The only comparable plan is
 `docs/execplans/1-1-3-compile-resource-policy-and-async-ownership-spike.md`.
@@ -280,12 +290,14 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
   a `trybuild` fixture mounts an `examples/` module with `#[path]` at its
   original path. The throwaway probe was deleted after the check.
 - [x] (2026-12-03) `EP-M1` compile contract and ledger skeleton: three pass
-  fixtures and five fail fixtures with reviewed `.stderr` baselines; each fail
-  fixture passed its paired control (its mutation undone compiled, reported as
-  "5 of 8 tests failed"); `.config/nextest.toml` carries the contract override
-  and warm-up plus the example warm-up; `docs/service-injection-experiment.md`
+  fixtures and five fail fixtures with reviewed `.stderr` baselines; each of
+  those five passed its paired control (its mutation undone compiled, reported
+  as "5 of 8 tests failed"); the two later `missing_dependency_*` fixtures have
+  their control linked in the ledger (the same call with every argument
+  supplied compiles); `.config/nextest.toml` carries the contract override and
+  warm-up plus the example warm-up; `docs/service-injection-experiment.md`
   holds the pre-registered rules and the fixture evidence table.
-- [ ] `EP-M2` runnable specimen and behavioural evidence.
+- [x] (2026-12-03) `EP-M2` runnable specimen and behavioural evidence.
   - [x] (2026-12-03) Red evidence: with both responders returning
     `Err(ResourceError::Failed { message: "not implemented" })`, the named
     cases failed 7 of 8 and BDD scenarios 1, 2, and 4 failed; the anonymous
@@ -574,10 +586,25 @@ records the retained boundary.
   `rust-src` toolchain component so `trybuild` diagnostics match between a
   developer host and CI. The measured arm comparison and the retained decision
   are unchanged.
-- Budget: the code change is 5,213 net lines across 47 files against the 4,000
-  estimate; configuration (49/4) and documentation (922/12) are within their
-  budgets. The completion measurement before the review repair was 4,816/44;
-  the repair's addition is recorded under `Tolerances`, where the original
+- Assessment repair: the completeness assessment's remaining findings were
+  applied. The oracle now derives the class and outcome from the request and
+  store instead of the generator's tag, and the coverage witness counts the
+  derived class and checks it against the generator's intent. The
+  injection-identity witness covers arm E and the annotation port's recorded
+  address on every arm, and rejected requests assert zero calls on both ports.
+  `validate_rows` requires exactly the six demonstrated cases and one row per
+  expected arm, rejecting empty, short, duplicated, and unknown tables. The
+  ledger's arm H count is dependency-inclusive (9 files, 22 sites), the
+  secondary measures and comparator role counts are reported, the two later
+  compile-fixture controls are linked, and the `EP-M2` checklist is consistent
+  with the completion status. The budget record now uses the plan's own
+  committed-diff command: 5,588 net code lines across 51 files, configuration
+  48/3, documentation 969/12.
+- Budget: the code change is 5,588 net lines across 51 files against the 4,000
+  estimate and within the 52-file budget; configuration (48/3) and
+  documentation (969/12) are within their budgets. The completion measurement
+  before the review repairs was 4,816/44; the repairs' addition and the
+  corrected counting are recorded under `Tolerances`, where the original
   deviation is also recorded.
 - Lessons for the plan format: a per-arm measurement needs a gate-clean staging
   strategy for a shared port before its first consumer; pre-register how to
@@ -1763,3 +1790,12 @@ closed without its ADR before `EP-M4`.
   regenerated for the added type parameter and re-export. Arm shapes, measures,
   and the retained decision are unchanged; the measured budget delta is
   recorded under `Tolerances`.
+- 2026-12-03: applied the completeness assessment's findings. The oracle and
+  coverage witness now derive the case class from the request and store; the
+  identity witness covers all three arms and both ports; `validate_rows`
+  requires the exact case and arm set; the ledger's H attribution is
+  dependency-inclusive; comparator role counts and secondary measures are
+  reported; the two later fixture controls are linked; the `EP-M2` checkbox is
+  consistent with completion; and the budget record uses the plan's
+  committed-diff command (5,588/51 code, 48/3 configuration, 969/12
+  documentation). No arm shape or decision changed.

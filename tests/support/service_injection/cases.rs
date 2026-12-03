@@ -1,9 +1,11 @@
 //! Generated cases, the independent oracle, and normalized outcomes.
 //!
-//! The oracle computes the expected outcome from a generated case's tags and
-//! store alone: it never calls an arm, the application service, or the path
-//! parser. The generators live beside this module so the oracle stays the only
-//! thing a property trusts.
+//! The oracle computes the expected outcome from the generated request and
+//! store alone: it re-parses the principal and path with its own grammar,
+//! resolves the stored task, and compares the tenant. It never consults the
+//! generator's intended class, and it never calls an arm, the application
+//! service, or the production path parser. The generators live beside this
+//! module so the oracle stays the only thing a property trusts.
 //!
 //! # Lint scope
 //!
@@ -185,42 +187,94 @@ pub fn normalize(outcome: InvocationOutcome) -> Normalized {
     }
 }
 
-/// Computes the expected outcome from the generated case alone.
+/// Derives the class from the request and store, independently of the
+/// generator's intended class.
+#[must_use]
+pub fn derived_class(case: &GeneratedCase) -> CaseClass {
+    let Some(principal) = case.principal.as_deref() else {
+        return CaseClass::Anonymous;
+    };
+    let Some((tenant, _user)) = parse_principal(principal) else {
+        return CaseClass::BadPrincipal;
+    };
+    let Some(id) = parse_path(&case.path) else {
+        return CaseClass::Malformed;
+    };
+    match case.tasks.iter().find(|task| task.id == id) {
+        Some(task) if task.tenant == tenant => CaseClass::Found,
+        Some(_) => CaseClass::CrossTenant,
+        None => CaseClass::Missing,
+    }
+}
+
+/// Computes the expected outcome from the generated request and store.
 ///
-/// The oracle reads only the case's class, tags, principal, and generated
-/// store. It never calls an arm, the use case, or the path parser.
+/// The oracle re-derives the class, re-parses the request with its own
+/// grammar, and resolves the task itself. It never calls an arm, the use case,
+/// or the production parsers.
 #[must_use]
 pub fn oracle(case: &GeneratedCase) -> Normalized {
-    match case.class {
+    match derived_class(case) {
         CaseClass::Anonymous => Normalized::Denied(DenialReason::MissingIdentity),
         CaseClass::BadPrincipal => Normalized::Responded(403, INVALID_PRINCIPAL.to_vec()),
         CaseClass::Malformed => Normalized::Responded(400, MALFORMED_PATH.to_vec()),
-        CaseClass::Found => {
-            let id = required(case.requested, "a found case names its task");
-            let task = required(
-                case.tasks.iter().find(|task| task.id == id).cloned(),
-                "a found case selects a stored task",
-            );
-            let principal = required(
-                case.principal.as_deref(),
-                "a found case presents a principal",
-            );
-            Normalized::Responded(
-                200,
-                format!(
-                    "task {}: {} (viewed by {}, as of {TEST_NOW}, {ANNOTATION_COUNT} annotations)",
-                    task.id,
-                    task.title,
-                    user_part(principal)
-                )
-                .into_bytes(),
-            )
-        }
+        CaseClass::Found => found_response(case),
         CaseClass::CrossTenant | CaseClass::Missing => {
-            let id = required(case.requested, "a not-found case names its task");
+            let Some(id) = parse_path(&case.path) else {
+                panic!("a not-found case carries a parseable path");
+            };
             Normalized::Responded(404, format!("task {id} not found").into_bytes())
         }
     }
+}
+
+/// Builds the expected response for a task the caller's tenant owns.
+fn found_response(case: &GeneratedCase) -> Normalized {
+    let Some((_tenant, user)) = case.principal.as_deref().and_then(parse_principal) else {
+        panic!("a found case presents a parseable principal");
+    };
+    let Some(id) = parse_path(&case.path) else {
+        panic!("a found case carries a parseable path");
+    };
+    let Some(task) = case.tasks.iter().find(|task| task.id == id) else {
+        panic!("a found case stores its requested task");
+    };
+    Normalized::Responded(
+        200,
+        format!(
+            "task {}: {} (viewed by {user}, as of {TEST_NOW}, {ANNOTATION_COUNT} annotations)",
+            task.id, task.title
+        )
+        .into_bytes(),
+    )
+}
+
+/// Parses `tenant:user` independently of the production adapter.
+fn parse_principal(principal: &str) -> Option<(&str, &str)> {
+    let mut parts = principal.split(':');
+    let tenant = parts.next()?;
+    let user = parts.next()?;
+    if tenant.is_empty() || user.is_empty() {
+        return None;
+    }
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((tenant, user))
+}
+
+/// Parses `/tasks/<positive decimal>` independently of the production adapter.
+fn parse_path(path: &str) -> Option<u64> {
+    let digits = path.strip_prefix("/tasks/")?;
+    let mut characters = digits.chars();
+    let first = characters.next()?;
+    if !matches!(first, '1'..='9') {
+        return None;
+    }
+    if digits.len() > 19 || !characters.all(|character| character.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
 }
 
 /// Runs one generated case against all three arms.
@@ -270,16 +324,4 @@ pub async fn run_arms(case: &GeneratedCase) -> Vec<Normalized> {
         ));
     }
     observed
-}
-
-/// Returns the user part of a well-formed principal.
-fn user_part(principal: &str) -> &str { principal.split(':').nth(1).unwrap_or("") }
-
-/// Returns a required generated value, panicking when a generator invariant
-/// was broken.
-fn required<T>(value: Option<T>, message: &str) -> T {
-    let Some(found) = value else {
-        panic!("generator invariant: {message}");
-    };
-    found
 }

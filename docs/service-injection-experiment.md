@@ -183,6 +183,16 @@ thread 'service_injection_contract_holds' panicked: 5 of 8 tests failed
 The two `mismatch` rows compare the reviewed baseline with an empty actual
 stderr, because the mutated code compiled; they are the same control result.
 
+The two `missing_dependency_*` fixtures were added after this transcript. Their
+mutation is an omitted constructor argument, so their control is the same call
+with every argument supplied, which compiles in
+`tests/support/service_injection/fixtures.rs` (`generic_resource` and
+`erased_resource`) and in the arm registrations in
+`tests/service_injection.rs`. The fixture differs from those compiling call
+sites only by the omitted argument, and the reviewed baseline's first error
+line is the arity error `E0061`. The final contract run executes all ten
+fixtures and passes with the reviewed baselines.
+
 ## Dependency admission
 
 E1 adds one crate: `insta = { version = "1.49.0", default-features = false }`
@@ -257,14 +267,42 @@ excludes the removed attributes.
 | Arm | Shared + arm files | Shared + arm sites | Forwarding functions | Diagnostic names dependency  |
 | --- | ------------------ | ------------------ | -------------------- | ---------------------------- |
 | G   | 8                  | 17                 | 0                    | yes                          |
-| H   | 9                  | 16                 | 0                    | yes (shares G's constructor) |
+| H   | 9                  | 22                 | 0                    | yes (shares G's constructor) |
 | E   | 9                  | 19                 | 0                    | yes                          |
 
-_Table 6: S-driving union per arm (both shared commits plus the arm commit)._
+_Table 6: S-driving dependency-inclusive union per arm (both shared commits
+plus every arm commit the arm depends on)._
 
 The arm-level counts in Table 5 are the pre-registered attribution; Table 6 is
-the comparison the decision rule uses, because it counts the files a reader
-following that arm would touch, including both shared commits.
+the comparison the decision rule uses, because it counts the files and sites a
+reader following that arm would touch, including both shared commits.
+
+Arm H is not buildable from its own commit alone. Its generic resource needs
+the annotation parameter and `A: TaskAnnotations` bound introduced by arm G's
+commit (3 sites in `generic_tasks.rs`), and its erased annotation field needs
+`DynTaskAnnotations` and its forward bridge from arm E's commit (2 sites in
+`erased_ports.rs`). Table 6 therefore reports 22 sites: 12 from the first
+shared commit, 3 from the second, H's own 2, and those 5 dependency sites. An
+earlier draft's 16 counted only the shared and H commits and was not a
+standalone H change. The correction does not change the decision: the better
+generic arm is G, whose 8 files and 17 sites remain no worse than arm E's 9 and
+19 on every primary measure and strictly better on both.
+
+### S-driving secondary measures
+
+Reported for completeness; the decision rule does not use them. "Erasure
+artefacts" counts the annotation-port additions only, because the task-port
+bridge predates this scenario. Diagnostic lines use the operational rule (first
+`error[` line to the next `error` line, here to end of file) in the reviewed
+baselines.
+
+| Arm | Erasure artefacts         | Type parameters | Primary error | Diagnostic lines | Detection | Façade or container |
+| --- | ------------------------- | --------------- | ------------- | ---------------- | --------- | ------------------- |
+| G   | none                      | 2 (`S`, `A`)    | `E0061`       | 23               | compile   | no                  |
+| H   | 1 erased trait, 2 bridges | 2 (`S`, `A`)    | `E0061`       | 23               | compile   | no                  |
+| E   | 1 erased trait, 1 bridge  | 0               | `E0061`       | 24               | compile   | no                  |
+
+_Table 8: S-driving secondary measures per arm._
 
 The operational diagnostic rule counts the text from the first `error[` line to
 the next `error` line. The generic baseline's `E0061` block names
@@ -481,14 +519,17 @@ The retained generic wiring changes 8 files and authors 0 forwarding functions.
 The comparator role lists were fixed before counting; the pinned-source counts
 are observed, not normalized.
 
-| Comparator                        | Files changed | Forwarding functions | Missing-dependency detection | Verdict against the retained arm |
-| --------------------------------- | ------------- | -------------------- | ---------------------------- | -------------------------------- |
-| (a) Actix application-wide façade | 6             | 1 per operation      | compile time                 | worse (more files)               |
-| (b) Actix resource-local data     | 5             | 0                    | 500 at request time          | worse (more files)               |
-| (c) Falcon ASGI resource          | 5             | 0                    | `TypeError` at startup       | worse (more files)               |
-| (d) Wildside state bundle         | 6             | 0                    | compile time                 | worse (more files)               |
+| Comparator                        | Files changed | Roles touched (of seven) | Forwarding functions | Missing-dependency detection | Verdict against the retained arm |
+| --------------------------------- | ------------- | ------------------------ | -------------------- | ---------------------------- | -------------------------------- |
+| (a) Actix application-wide façade | 6             | 6                        | 1 per operation      | compile time                 | worse (more files)               |
+| (b) Actix resource-local data     | 5             | 5                        | 0                    | 500 at request time          | worse (more files)               |
+| (c) Falcon ASGI resource          | 5             | 5                        | 0                    | `TypeError` at startup       | worse (more files)               |
+| (d) Wildside state bundle         | 6             | 6                        | 0                    | compile time                 | worse (more files)               |
 
-_Table 7: Comparator verdicts against the retained generic arm._
+_Table 7: Comparator verdicts against the retained generic arm. "Roles touched"
+counts the pre-registered role list (Table 3) that the dependency addition
+touches in each sketch; it is a structural count, not a normalized line
+measure. The verdict uses the pre-registered file and forwarding measures._
 
 H1 is revised. Resource-local injection removes the application-wide façade and
 its per-operation forwarding method, and it detects a missing dependency at

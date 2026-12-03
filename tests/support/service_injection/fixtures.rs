@@ -20,14 +20,10 @@
     reason = "each integration binary includes a different subset of these fixtures"
 )]
 
-use std::{
-    future::Future,
-    ptr,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
-};
+#[path = "counting.rs"]
+mod counting;
+
+use std::{future::Future, sync::Arc};
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -47,26 +43,27 @@ use peregrine_web::spike::{
     adapt_body,
 };
 
+pub use self::counting::{
+    CountingAnnotations,
+    CountingQueries,
+    counting_annotations,
+    counting_port,
+};
 use crate::service_injection_specimen::{
     application::{
         AnnotationService,
         AnnotationStore,
         DynTaskAnnotations,
         DynTaskQueries,
-        RequestContext,
         StoreError,
         Task,
-        TaskError,
         TaskId,
-        TaskQueries,
         TaskRepository,
-        TaskService,
-        TaskView,
         TenantId,
         Timestamp,
     },
     http_adapter::{ErasedTasksResource, TasksResource, resource_policy},
-    outbound::{FixedClock, MemoryAnnotations, MemoryTasks},
+    outbound::{MemoryAnnotations, MemoryTasks},
 };
 
 /// The tenant that owns the suite's sample task.
@@ -97,6 +94,16 @@ pub fn sample_store() -> Arc<MemoryTasks> {
     ]))
 }
 
+/// Builds a one-task store for another tenant.
+#[must_use]
+pub fn scoped_store(tenant: &'static str, title: &'static str) -> Arc<MemoryTasks> {
+    Arc::new(MemoryTasks::new([Task::new(
+        TaskId::new(SAMPLE_TASK),
+        TenantId::new(tenant),
+        title,
+    )]))
+}
+
 /// Builds a store that does not contain the sample task.
 #[must_use]
 pub fn store_without_sample_task() -> Arc<MemoryTasks> {
@@ -105,64 +112,6 @@ pub fn store_without_sample_task() -> Arc<MemoryTasks> {
         TenantId::new("globex"),
         "Foreign task",
     )]))
-}
-
-/// A counting port that delegates to a real task service.
-pub struct CountingQueries {
-    /// The service this port delegates to.
-    inner: Arc<TaskService<MemoryTasks, FixedClock>>,
-    /// How many times the port was called.
-    calls: AtomicUsize,
-    /// The address recorded by the most recent call.
-    last_address: AtomicUsize,
-}
-
-impl CountingQueries {
-    /// Wraps one real service in a counting port.
-    #[must_use]
-    pub fn new(inner: Arc<TaskService<MemoryTasks, FixedClock>>) -> Arc<Self> {
-        Arc::new(Self {
-            inner,
-            calls: AtomicUsize::new(0),
-            last_address: AtomicUsize::new(0),
-        })
-    }
-
-    /// Returns how many times the port was called.
-    #[must_use]
-    pub fn calls(&self) -> usize { self.calls.load(Ordering::SeqCst) }
-
-    /// Returns the address recorded by the most recent call.
-    #[must_use]
-    pub fn last_address(&self) -> usize { self.last_address.load(Ordering::SeqCst) }
-
-    /// Records one call from this allocation.
-    fn record(&self) {
-        self.calls.fetch_add(1, Ordering::SeqCst);
-        self.last_address
-            .store(ptr::from_ref(self).cast::<()>().addr(), Ordering::SeqCst);
-    }
-}
-
-impl TaskQueries for CountingQueries {
-    fn view<'a>(
-        &'a self,
-        context: &'a RequestContext,
-        id: TaskId,
-    ) -> impl Future<Output = Result<TaskView, TaskError>> + Send + 'a {
-        self.record();
-        // Both ports name this method, because the forward bridge gives every
-        // native implementation the erased form. Naming the trait keeps the
-        // call on the native delegation.
-        TaskQueries::view(self.inner.as_ref(), context, id)
-    }
-}
-
-/// Builds a counting port over a service reading the supplied store.
-#[must_use]
-pub fn counting_port(store: &Arc<MemoryTasks>) -> Arc<CountingQueries> {
-    let clock = Arc::new(FixedClock::new(TEST_NOW));
-    CountingQueries::new(Arc::new(TaskService::new(Arc::clone(store), clock)))
 }
 
 /// Builds the annotation service the named suites inject.
@@ -183,7 +132,7 @@ pub fn test_annotations(
 #[must_use]
 pub fn generic_resource(
     port: &Arc<CountingQueries>,
-    annotations: &Arc<AnnotationService<MemoryAnnotations, MemoryTasks>>,
+    annotations: &Arc<CountingAnnotations>,
 ) -> Arc<dyn Resource> {
     Arc::new(TasksResource::new(
         Arc::clone(port),
@@ -197,7 +146,7 @@ pub fn generic_resource(
 #[must_use]
 pub fn generic_over_erased_resource(
     port: &Arc<CountingQueries>,
-    annotations: &Arc<AnnotationService<MemoryAnnotations, MemoryTasks>>,
+    annotations: &Arc<CountingAnnotations>,
 ) -> Arc<dyn Resource> {
     // Bind the concrete clone first so the unsizing coercion applies to the
     // value rather than being pushed into `Arc::clone`'s type parameter.
@@ -215,7 +164,7 @@ pub fn generic_over_erased_resource(
 #[must_use]
 pub fn erased_resource(
     port: &Arc<CountingQueries>,
-    annotations: &Arc<AnnotationService<MemoryAnnotations, MemoryTasks>>,
+    annotations: &Arc<CountingAnnotations>,
 ) -> Arc<dyn Resource> {
     let concrete: Arc<CountingQueries> = Arc::clone(port);
     let erased: Arc<dyn DynTaskQueries> = concrete;
@@ -236,7 +185,7 @@ pub fn erased_resource(
 pub fn named_resource(
     name: &str,
     port: &Arc<CountingQueries>,
-    annotations: &Arc<AnnotationService<MemoryAnnotations, MemoryTasks>>,
+    annotations: &Arc<CountingAnnotations>,
 ) -> Arc<dyn Resource> {
     match name {
         "G" => generic_resource(port, annotations),
@@ -272,8 +221,10 @@ pub fn register_get(runner: &ResourceRunner, resource: Arc<dyn Resource>) -> Reg
 pub struct CountingArm {
     /// The arm's name for diagnostics.
     pub name: &'static str,
-    /// The counting port the arm owns.
+    /// The counting task port the arm owns.
     pub port: Arc<CountingQueries>,
+    /// The counting annotation port the arm owns.
+    pub annotations: Arc<CountingAnnotations>,
     /// The resource registered for `GET`.
     pub registration: RegisteredResource,
 }
@@ -286,7 +237,7 @@ pub fn counting_arms(runner: &ResourceRunner, store: &Arc<MemoryTasks>) -> Vec<C
         counting_port(store),
         counting_port(store),
     ];
-    let annotations = test_annotations(store);
+    let annotations = counting_annotations(store);
     let resources: [(&'static str, Arc<dyn Resource>, &Arc<CountingQueries>); 3] = [
         ("G", generic_resource(&generic, &annotations), &generic),
         (
@@ -301,6 +252,7 @@ pub fn counting_arms(runner: &ResourceRunner, store: &Arc<MemoryTasks>) -> Vec<C
         .map(|(name, resource, port)| CountingArm {
             name,
             port: Arc::clone(port),
+            annotations: Arc::clone(&annotations),
             registration: register_get(runner, resource),
         })
         .collect()
