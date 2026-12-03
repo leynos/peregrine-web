@@ -59,32 +59,44 @@ repository, so the recipe removes inherited compiler and linker overrides
 before starting it. Dylint then checks the repository from its root and
 discovers `.cargo/config.toml`; that check uses the development backend and
 linker defaults. The recipe sends warnings-as-errors to the repository check
-through Dylint's `DYLINT_RUSTFLAGS` input. `make test` prefers
-`cargo nextest run` and falls back to `cargo test` only when cargo-nextest is
-absent. An installed nextest older than 0.9.100 (the `nextest-version` in
-`.config/nextest.toml`) fails `make test` with an upgrade message, because the
-fallback would lose the nextest timeouts and test groups. Those settings bound
-every test at 300 s, run the `build_toolchain_contract`, `clippy_lint_contract`,
-`resource_policy_example_executable`, and `ownership_contract` binaries (which
-start a child Cargo) one at a time in the `nested-cargo-builds` group, and
-bound the run at 60 minutes. The first three keep a 600 s allowance.
-`ownership_contract` runs `trybuild`, whose per-fixture `cargo --offline`
-builds queue behind shared compile admission, so it warns every 60 s without
-terminating and is bounded only by the run's 60-minute limit; a build waiting
-for a compile slot is queued, not hung. The run limit is a backstop for a hung
-suite, not a budget for a queued build. `make check-fmt` verifies Rust
-formatting with `cargo fmt --all -- --check` and Markdown formatting via
-`mdtablefix --check` using the configured selection and formatting rules.
-`make fmt` formats Rust with the pinned `rustfmt`, then applies the Markdown
-formatter and `markdownlint-cli2 --fix`. `make typecheck` type-checks without
-building via `cargo check`. `make audit` derives the Rust workspace root with
-`cargo metadata`, logs workspace member manifests, and runs `cargo audit` once
-from the workspace root. PR CI skips `make audit` and the audit-only setup when
-`github.actor` is `dependabot[bot]`; that keeps whole-lockfile advisories from
-blocking unrelated Dependabot PRs while human PRs retain the audit gate. The
-compensating control is `.github/workflows/audit.yml`, which runs weekly and
-can also be triggered manually. `make coverage` uses `cargo llvm-cov` with
-`lld`.
+through Dylint's `DYLINT_RUSTFLAGS` input.
+
+Cognitive complexity is not gated by Clippy. Clippy's `cognitive_complexity`
+scores code after macro expansion, so it counts branching a macro generated,
+and neither `Cargo.toml` nor `clippy.toml` enables it. Whitaker's experimental
+`macro_aware_cognitive_complexity` gates it at `max_complexity = 9`,
+CodeScene's ceiling. `dylint.toml` opts in with
+`[whitaker] experimental = ["macro_aware_cognitive_complexity"]`. Fix a finding
+by extracting named helpers, never by raising the threshold. A Whitaker suite
+installed before the lint existed (v0.2.12 or earlier) does not register it and
+silently leaves the gate inactive, so rerun `whitaker-installer` to refresh the
+suite after updating a checkout.
+
+`make test` prefers `cargo nextest run` and falls back to `cargo test` only
+when cargo-nextest is absent. An installed nextest older than 0.9.100 (the
+`nextest-version` in `.config/nextest.toml`) fails `make test` with an upgrade
+message, because the fallback would lose the nextest timeouts and test groups.
+Those settings bound every test at 300 s, run the `build_toolchain_contract`,
+`clippy_lint_contract`, `resource_policy_example_executable`, and
+`ownership_contract` binaries (which start a child Cargo) one at a time in the
+`nested-cargo-builds` group, and bound the run at 60 minutes. The first three
+keep a 600 s allowance. `ownership_contract` runs `trybuild`, whose per-fixture
+`cargo --offline` builds queue behind shared compile admission, so it warns
+every 60 s without terminating and is bounded only by the run's 60-minute
+limit; a build waiting for a compile slot is queued, not hung. The run limit is
+a backstop for a hung suite, not a budget for a queued build. `make check-fmt`
+verifies Rust formatting with `cargo fmt --all -- --check` and Markdown
+formatting via `mdtablefix --check` using the configured selection and
+formatting rules. `make fmt` formats Rust with the pinned `rustfmt`, then
+applies the Markdown formatter and `markdownlint-cli2 --fix`. `make typecheck`
+type-checks without building via `cargo check`. `make audit` derives the Rust
+workspace root with `cargo metadata`, logs workspace member manifests, and runs
+`cargo audit` once from the workspace root. PR CI skips `make audit` and the
+audit-only setup when `github.actor` is `dependabot[bot]`; that keeps
+whole-lockfile advisories from blocking unrelated Dependabot PRs while human
+PRs retain the audit gate. The compensating control is
+`.github/workflows/audit.yml`, which runs weekly and can also be triggered
+manually. `make coverage` uses `cargo llvm-cov` with `lld`.
 
 `make check-fmt` checks Git-tracked Markdown and untracked files Git does not
 ignore; files need not be staged. Markdown lint covers every matching file. The
@@ -188,7 +200,14 @@ publishes nothing until a dispatch from `main` or the next push.
 
 ## Tooling
 
-Development builds use Cranelift for debug code generation. Every `rustflags`
+The estate standard is LLVM, which is the default backend here; review is due
+14 May 2027 under the
+[estate ADR](https://github.com/leynos/concordat/blob/main/docs/adrs/adr-0004-cranelift-is-not-part-of-the-rust-build-standard.md).
+The `[profile.dev] codegen-backend = "cranelift"` selection in
+`.cargo/config.toml` is commented out. Uncommenting it is a persistent opt-in
+that also needs the tests that assert the LLVM default updated; Cranelift does
+not unwind, so no test may rely on a caught panic under it. The
+`[unstable] codegen-backend` key and the component stay. Every `rustflags`
 source in `.cargo/config.toml` enables the parallel `rustc` frontend with
 `-Zthreads=8`. On native x86_64 GNU Linux, Cargo selects
 `scripts/native-clang-linker.sh` and `-fuse-ld=mold`. The wrapper gives Clang
@@ -200,10 +219,10 @@ shares this verification with Make preflight through
 assigned `RUSTFLAGS` replaces them all, so the Makefile restates both flags in
 `DEV_RUST_FLAGS` for targets that assign `RUSTFLAGS`, appending them to any
 inherited caller flags (including setup-rust's CI value). Use `make release`
-for a production build and `make package` for a verified, publishable Cargo
-archive. Both commands assign `RELEASE_RUST_FLAGS`, select LLVM for the dev and
-release profiles, clear inherited encoded Rust flags, and select Clang directly
-on native x86_64 GNU Linux. The package includes `.cargo/config.toml`; its
+for a production build and `make package` for a verified Cargo archive. Both
+commands assign `RELEASE_RUST_FLAGS`, select LLVM for the dev and release
+profiles, clear inherited encoded Rust flags, and select Clang directly on
+native x86_64 GNU Linux. The package includes `.cargo/config.toml`; its
 verification build therefore needs the same explicit production route. Direct
 `cargo build --release` and `cargo package` still inherit Cargo's development
 `rustflags` and are not production routes. Coverage assigns its own flags,
@@ -212,7 +231,7 @@ expects LLVM-compatible code generation and linker behaviour.
 `tests/build_standard_contract.rs` checks the configuration sources and recipes.
 
 Figure 1 shows how Cargo and Make select compiler and linker settings for the
-main build routes. Bare Cargo and development Make builds use Cranelift and the
+main build routes. Bare Cargo and development Make builds use LLVM and the
 parallel frontend; supported native x86_64 GNU Linux builds use the Clang
 wrapper and pinned `mold`. Coverage uses LLVM and `lld`; release and package
 builds use LLVM and the platform linker. This diagram excludes the separate
@@ -225,7 +244,7 @@ flowchart TD
     Route -->|Development Make| Compose[Compose inherited flags with DEV_RUST_FLAGS]
     Route -->|Coverage| Coverage[Use COVERAGE_RUST_FLAGS and LLVM]
     Route -->|Release or package| Release[Use RELEASE_RUST_FLAGS and LLVM]
-    Config --> Dev[Cranelift and parallel rustc frontend with -Zthreads=8]
+    Config --> Dev[LLVM and parallel rustc frontend with -Zthreads=8]
     Compose --> Dev
     Dev --> Linux{Supported native x86_64 GNU Linux?}
     Linux -->|Yes| Mold[Clang wrapper selects pinned mold]
@@ -239,7 +258,7 @@ driver outside the repository and receives no application `RUSTFLAGS`, encoded
 flags, backend override, target, or linker override. The repository check runs
 from the repository root, where Cargo reads the defaults above; Dylint adds
 `-D warnings` and the configured Polonius flags only to that check through
-`DYLINT_RUSTFLAGS`. This preserves Cranelift, `-Zthreads=8`, and the native
+`DYLINT_RUSTFLAGS`. This preserves LLVM, `-Zthreads=8`, and the native
 wrapper/mold route for lint while leaving the coverage route on LLVM and `lld`.
 The clean driver boundary also removes target-specific Rust flags, which Cargo
 would otherwise append after the configured mold linker argument. The native
@@ -287,8 +306,8 @@ tests. The measured coverage command and release build still use their separate
 linker flags. The supported `mold` configuration is native x86_64 GNU Linux;
 x86_64 Linux musl and cross-target builds do not select this route. Make
 preflight rejects cross targets and encoded Rust flags that could bypass the
-selected linker or flags. It also rejects a non-Cranelift development backend
-override; coverage explicitly selects LLVM after its coverage-specific
+selected linker or flags. It accepts an unset, LLVM or Cranelift development
+backend; coverage explicitly selects LLVM after its coverage-specific
 preflight. An explicit native target linker must remain the repository's Clang
 wrapper so its search directory and the `mold` link argument apply together.
 
@@ -509,7 +528,7 @@ and `trybuild`, and reuse the already-present `proptest` and `rstest`.
 `serde_json` parses Cargo's JSON artefact messages in
 `tests/resource_policy_example_executable.rs`, which needs the built example's
 path in order to run it directly. The build assumptions are the repository's
-pinned nightly, the Cranelift development backend, and shared compile
+pinned nightly, the default LLVM development backend, and shared compile
 admission; do not pin a second toolchain for the spike.
 
 Focused validation:
@@ -594,3 +613,25 @@ no SemVer meaning, so whether Dependabot groups a bump or opens it alone
 depends on how it classifies the version; both are normal. The entry sets no
 cooldown: Dependabot's toolchain fetcher publishes no release date, so a
 cooldown would delay nothing.
+
+## YAML lint
+
+`make lint` runs `make yamllint` and `make actionlint` as prerequisites.
+`make yamllint` runs `yamllint --strict` over every tracked `.yml` and `.yaml`
+file, reading `.yamllint.yml`, which extends the estate base
+`.yamllint-estate.yml` (a verbatim copy of the concordat canon; do not edit
+it). The base ignores Helm chart templates (`**/charts/**/templates/`), so a
+tracked file there is passed to yamllint but not checked, and a local `ignore`
+in `.yamllint.yml` replaces that entry rather than adding to it. Run it from
+the repository root, because yamllint resolves `extends` against the current
+directory. `make actionlint` checks the GitHub Actions workflows, accepting the
+runner labels in `.github/actionlint.yaml`, and runs ShellCheck over their Bash
+and `sh` `run:` scripts when it is on `PATH` (it skips PowerShell steps).
+
+Install the tools locally at the versions CI uses:
+`uv tool install yamllint==1.38.0`, and the `actionlint` 1.7.12 and
+`shellcheck` 0.11.0 release binaries (a package manager's builds can differ and
+change what the lint reports). CI installs the same pinned versions with the
+`install-yaml-lint` action of `leynos/shared-actions` before it runs
+`make lint`. The `YAMLLINT` and `ACTIONLINT` variables name the commands when
+they are not on `PATH`.

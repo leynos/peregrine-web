@@ -9,7 +9,7 @@ MDTABLEFIX_RULES = --wrap --renumber --breaks --ellipsis --fences
 
 .PHONY: help all clean test act-validation act-contract-smoke whitaker-driver-integration build release package coverage \
   lint lint-clippy lint-whitaker fmt check-fmt markdownlint spelling nixie \
-  audit rust-audit install-build-tools check-build-tools check-build-target-flags check-coverage-tools
+  audit rust-audit install-build-tools check-build-tools check-nextest-version check-build-target-flags check-coverage-tools
 
 SHELL := bash
 
@@ -69,7 +69,7 @@ COVERAGE_RUST_FLAGS ?= $(RUST_FLAGS) $(POLONIUS_FLAGS) -C link-arg=$(COVERAGE_LI
 # own override so coverage runs LLVM instrumentation instead of Cranelift.
 MDLINT ?= markdownlint-cli2
 NIXIE ?= nixie
-TYPOS_CONFIG_BUILDER = uv tool run --from \
+TYPOS_CONFIG_BUILDER = uv tool run --python 3.14 --from \
 	"git+https://github.com/leynos/typos-config-builder.git@v0.1.3" \
 	typos-config-builder
 WHITAKER ?= $(or $(shell command -v whitaker 2>/dev/null),$(wildcard $(USER_WHITAKER)),whitaker)
@@ -78,7 +78,7 @@ build: target/debug/$(TARGET) ## Build debug binary
 release: ## Build the production release artefact with LLVM and the platform linker
 	$(PRODUCTION_ENV) $(CARGO) build $(BUILD_JOBS) --release
 
-package: ## Build and verify a publishable Cargo package with LLVM
+package: ## Build and verify a Cargo package archive with LLVM
 	$(PRODUCTION_ENV) $(CARGO) package --locked $(PACKAGE_FLAGS)
 
 all: ## Perform every commit gate sequentially, even with make -j
@@ -91,10 +91,14 @@ clean: ## Remove build artefacts
 	$(CARGO) clean
 	rm -f .typos-oxendict-base.json .typos-oxendict-base.toml
 
-test: check-build-tools ## Run tests with warnings treated as errors
+# A prerequisite of `test`, not a recipe line of it, so the first command of the
+# `test` recipe is the locked fetch that warms the cache for the tests after it.
+check-nextest-version: ## Fail when the installed cargo-nextest is older than the minimum
 	@case "$(NEXTEST_VERSION)" in [0-9]*.[0-9]*.[0-9]*) \
 		if [ "$$(printf '%s\n%s\n' "$(NEXTEST_MIN_VERSION)" "$(NEXTEST_VERSION)" | sort -V | head -n1)" != "$(NEXTEST_MIN_VERSION)" ]; then \
 			echo "cargo-nextest $(NEXTEST_VERSION) is older than $(NEXTEST_MIN_VERSION); upgrade it (cargo binstall cargo-nextest)" >&2; exit 1; fi;; esac
+
+test: check-build-tools check-nextest-version ## Run tests with warnings treated as errors
 	$(CARGO) fetch --locked --target "$${CARGO_BUILD_TARGET:-host-tuple}"
 	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(DEV_RUST_FLAGS)" $(CARGO) $(TEST_CMD) $(TEST_FLAGS) $(BUILD_JOBS)
 	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }$(DEV_RUST_FLAGS)" RUSTDOCFLAGS="$(RUSTDOC_FLAGS)" $(CARGO) test --doc --workspace --all-features
@@ -136,7 +140,7 @@ coverage: check-coverage-tools ## Generate lcov coverage with lld for llvm-tools
 		LDFLAGS="$(COVERAGE_LINKER_FLAGS)" \
 		$(CARGO) llvm-cov --lcov --output-path lcov.info $(TEST_FLAGS)
 
-lint: ## Run rustdoc, Clippy, then Whitaker sequentially
+lint: yamllint actionlint ## Run rustdoc, Clippy, then Whitaker sequentially
 	+$(MAKE) lint-clippy
 	+$(MAKE) lint-whitaker
 
@@ -226,3 +230,18 @@ rust-audit: ## Audit the Rust workspace for known vulnerabilities
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | \
 	awk 'BEGIN {FS=":"; printf "Available targets:\n"} {printf "  %-20s %s\n", $$1, $$2}'
+
+YAMLLINT ?= yamllint
+ACTIONLINT ?= actionlint
+
+.PHONY: yamllint actionlint
+
+# yamllint reads `.yamllint.yml`, which extends `.yamllint-estate.yml`, and
+# resolves that path against the current directory, so run it from the root.
+yamllint: SHELL := bash
+yamllint: .SHELLFLAGS := -eo pipefail -c
+yamllint: ## Lint every tracked YAML file strictly
+	git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --
+
+actionlint: ## Lint the GitHub Actions workflows (and their shell scripts when ShellCheck is on PATH)
+	$(ACTIONLINT)
