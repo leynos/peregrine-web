@@ -2,9 +2,9 @@
 source: tests/service_injection.rs
 expression: rendered
 ---
-found | G | 200 | task 7: Write the plan (viewed by ada, as of 1700000000)
-found | H | 200 | task 7: Write the plan (viewed by ada, as of 1700000000)
-found | E | 200 | task 7: Write the plan (viewed by ada, as of 1700000000)
+found | G | 200 | task 7: Write the plan (viewed by ada, as of 1700000000, 3 annotations)
+found | H | 200 | task 7: Write the plan (viewed by ada, as of 1700000000, 3 annotations)
+found | E | 200 | task 7: Write the plan (viewed by ada, as of 1700000000, 3 annotations)
 cross-tenant | G | 404 | task 7 not found
 cross-tenant | H | 404 | task 7 not found
 cross-tenant | E | 404 | task 7 not found

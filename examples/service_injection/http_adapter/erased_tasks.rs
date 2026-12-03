@@ -85,7 +85,7 @@ impl Resource for ErasedTasksResource {
             Err(rejection) => return Ok(rejection.response()),
         };
         let result = self.tasks.view(&context, id).await;
-        let _count = self.annotations.count(&context, id).await;
-        Ok(project(id, result))
+        let count = self.annotations.count(&context, id).await;
+        Ok(project(id, result, count))
     }
 }
