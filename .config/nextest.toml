@@ -64,8 +64,8 @@ setup = "warm-service-injection-example"
 
 [test-groups.nested-cargo-builds]
 # Tests that start a child cargo or rustc contend for the package-cache lock
-# and for build parallelism, and a cold build looks like a hang. One at a time,
-# each is bounded by its own allowance.
+# and for build parallelism, and a cold build looks like a hang. One at a time;
+# the run's `global-timeout` bounds each instead of a per-test kill timer.
 max-threads = 1
 
 [[profile.default.overrides]]
