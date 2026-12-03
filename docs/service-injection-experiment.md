@@ -273,12 +273,12 @@ sketches add it only at the application-service declaration, its holder field,
 its constructor, and the composition root. The counts below are structural
 estimates from the role lists, not compiled builds.
 
-| Comparator                        | Files changed | Role sites | Forwarding functions | Detection           | Verdict      |
-| --------------------------------- | ------------- | ---------- | -------------------- | ------------------- | ------------ |
-| (a) Actix application-wide façade | 2             | 4          | 0                    | compile time        | not decisive |
-| (b) Actix resource-local data     | 2             | 4          | 0                    | compile time        | not decisive |
-| (c) Falcon ASGI resource          | 2             | 5          | 0                    | startup `TypeError` | not decisive |
-| (d) Wildside state bundle         | 3             | 6          | 0                    | compile time        | not decisive |
+| Comparator                        | Files changed | Role sites | Forwarding functions | Diagnostic names dependency | Detection           | Verdict      |
+| --------------------------------- | ------------- | ---------- | -------------------- | --------------------------- | ------------------- | ------------ |
+| (a) Actix application-wide façade | 2             | 4          | 0                    | not compiled (sketch)       | compile time        | not decisive |
+| (b) Actix resource-local data     | 2             | 4          | 0                    | not compiled (sketch)       | compile time        | not decisive |
+| (c) Falcon ASGI resource          | 2             | 5          | 0                    | not compiled (sketch)       | startup `TypeError` | not decisive |
+| (d) Wildside state bundle         | 3             | 6          | 0                    | not compiled (sketch)       | compile time        | not decisive |
 
 _Table 4b: S-driven comparator sketch. The scenario changes only the
 application service, so no comparator's adapter wiring differs._
@@ -289,8 +289,19 @@ application service, so no comparator's adapter wiring differs._
 | H   | none              | 0                        | not applicable | not applicable   | not applicable | no     |
 | E   | none              | 0                        | not applicable | not applicable   | not applicable | no     |
 
-_Table 4c: S-driven secondary measures. The clock is a native driven port owned
-by the service; no arm changes its resource type or adds erasure._
+_Table 4c: S-driven arm secondary measures. The clock is a native driven port
+owned by the service; no arm changes its resource type or adds erasure._
+
+| Comparator                        | Type parameters | Erasure artefacts | Primary error and diagnostic                | Diagnostic names dependency | Detection    | Façade or container          |
+| --------------------------------- | --------------- | ----------------- | ------------------------------------------- | --------------------------- | ------------ | ---------------------------- |
+| (a) Actix application-wide façade | not compiled    | not compiled      | not compiled                                | not compiled                | compile time | yes, application-wide façade |
+| (b) Actix resource-local data     | not compiled    | not compiled      | not compiled                                | not compiled                | compile time | no                           |
+| (c) Falcon ASGI resource          | not compiled    | not compiled      | not compiled; Python `TypeError` documented | not compiled                | startup      | no                           |
+| (d) Wildside state bundle         | not compiled    | not compiled      | not compiled                                | not compiled                | compile time | yes, shared bundle           |
+
+_Table 4d: S-driven comparator secondary measures. No comparator sketch is
+compiled for this scenario, so diagnostic-dependent cells are marked rather
+than estimated._
 
 ### `S-driving`
 
@@ -578,12 +589,12 @@ The retained generic wiring changes 8 files and authors 0 forwarding functions.
 The comparator role lists were fixed before counting; the pinned-source counts
 are observed, not normalized.
 
-| Comparator                        | Files changed | Roles touched (of seven) | Role sites (sketch) | Forwarding functions | Missing-dependency detection | Verdict against the retained arm |
-| --------------------------------- | ------------- | ------------------------ | ------------------- | -------------------- | ---------------------------- | -------------------------------- |
-| (a) Actix application-wide façade | 6             | 6                        | 6                   | 1 per operation      | compile time                 | worse (more files)               |
-| (b) Actix resource-local data     | 5             | 5                        | 5                   | 0                    | 500 at request time          | worse (more files)               |
-| (c) Falcon ASGI resource          | 5             | 5                        | 6                   | 0                    | `TypeError` at startup       | worse (more files)               |
-| (d) Wildside state bundle         | 6             | 6                        | 9                   | 0                    | compile time                 | worse (more files)               |
+| Comparator                        | Files changed | Roles touched (of seven) | Role sites (sketch) | Forwarding functions | Diagnostic names dependency | Missing-dependency detection | Verdict against the retained arm |
+| --------------------------------- | ------------- | ------------------------ | ------------------- | -------------------- | --------------------------- | ---------------------------- | -------------------------------- |
+| (a) Actix application-wide façade | 6             | 6                        | 6                   | 1 per operation      | not compiled (sketch)       | compile time                 | worse (more files)               |
+| (b) Actix resource-local data     | 5             | 5                        | 5                   | 0                    | not compiled (sketch)       | 500 at request time          | worse (more files)               |
+| (c) Falcon ASGI resource          | 5             | 5                        | 6                   | 0                    | not compiled (sketch)       | `TypeError` at startup       | worse (more files)               |
+| (d) Wildside state bundle         | 6             | 6                        | 9                   | 0                    | not compiled (sketch)       | compile time                 | worse (more files)               |
 
 _Table 7: Comparator verdicts against the retained generic arm. "Roles touched"
 counts the pre-registered role list (Table 3) that the dependency addition
