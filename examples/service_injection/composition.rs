@@ -6,6 +6,9 @@
 //! instead of printing, so the executable and the tests share one silent
 //! contract.
 
+#[path = "composition/validation.rs"]
+pub(crate) mod validation;
+
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -184,6 +187,12 @@ pub enum DemonstrationError {
         /// The second arm's rendered outcome.
         observed: String,
     },
+    /// The produced outcome table failed its post-conditions.
+    #[error("{message}")]
+    InvalidTable {
+        /// The violated expectation.
+        message: String,
+    },
 }
 
 /// Builds every arm, invokes every named case, and returns the outcome rows.
@@ -199,7 +208,7 @@ pub async fn demonstrate() -> Result<Vec<OutcomeRow>, DemonstrationError> {
     let mut rows = Vec::new();
     for case in CASES {
         let observed = invoke_every_arm(&runner, &registered, case).await;
-        check_agreement(case, &observed)?;
+        validation::check_agreement(case.name, &observed)?;
         rows.extend(
             observed
                 .into_iter()
@@ -214,7 +223,10 @@ fn register_arms(
     runner: &ResourceRunner,
 ) -> Result<Vec<(&'static str, RegisteredResource)>, DemonstrationError> {
     let store = Arc::new(sample_store());
-    let annotations = Arc::new(AnnotationService::new(Arc::new(sample_annotations())));
+    let annotations = Arc::new(AnnotationService::new(
+        Arc::new(sample_annotations()),
+        Arc::clone(&store),
+    ));
     let clock = Arc::new(FixedClock::new(Timestamp::new(AS_OF_SECONDS)));
     let first = Arc::new(TaskService::new(Arc::clone(&store), Arc::clone(&clock)));
     let second = Arc::new(TaskService::new(store, clock));
@@ -325,31 +337,6 @@ fn normalize(outcome: InvocationOutcome) -> ArmOutcome {
         )),
         InvocationOutcome::Failed(error) => ArmOutcome::Failed(error.to_string()),
     }
-}
-
-/// Checks that every arm produced the same outcome for one case.
-fn check_agreement(
-    case: Case,
-    observed: &[(&'static str, ArmOutcome)],
-) -> Result<(), DemonstrationError> {
-    let mut arms = observed.iter();
-    let Some((first, expected)) = arms.next() else {
-        return Ok(());
-    };
-    for (arm, outcome) in arms {
-        if outcome != expected {
-            let (expected_status, expected_body) = expected.cells();
-            let (observed_status, observed_body) = outcome.cells();
-            return Err(DemonstrationError::Disagreement {
-                case: case.name,
-                first,
-                expected: format!("{expected_status} {expected_body}"),
-                second: arm,
-                observed: format!("{observed_status} {observed_body}"),
-            });
-        }
-    }
-    Ok(())
 }
 
 /// An enforcer that permits every authenticated principal.

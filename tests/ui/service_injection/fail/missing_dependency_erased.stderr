@@ -1,8 +1,8 @@
 warning: unused import: `AnnotationService`
  --> tests/ui/service_injection/fail/../../../../examples/service_injection/application/mod.rs
   |
-  |     annotations::{AnnotationService, AnnotationStore, TaskAnnotations},
-  |                   ^^^^^^^^^^^^^^^^^
+  |     annotations::{AnnotationError, AnnotationService, AnnotationStore, TaskAnnotations},
+  |                                    ^^^^^^^^^^^^^^^^^
   |
   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 

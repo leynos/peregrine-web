@@ -24,7 +24,8 @@ fn main() {
     let clock = Arc::new(FixedClock::new(Timestamp::new(1_700_000_000)));
     let service = Arc::new(TaskService::new(store, clock));
     let _resource: Arc<dyn Resource> =
-        Arc::new(TasksResource::<_, AnnotationService<MemoryAnnotations>>::new(
+        Arc::new(
+            TasksResource::<_, AnnotationService<MemoryAnnotations, MemoryTasks>>::new(
             service,
         ));
 }

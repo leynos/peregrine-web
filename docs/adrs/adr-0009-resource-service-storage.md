@@ -165,6 +165,11 @@ off and on) without changing the shapes:
   `generic_only_native_port.rs`, and `erased_only_port.rs` must compile
   unchanged, and the negative fixtures must keep their reviewed `.stderr`
   baselines.
+- The driven read ports are explicitly fallible:
+  `TaskRepository::find` and `AnnotationStore::count` return
+  `Result<_, StoreError>`, and `AnnotationService` re-applies the task tenant
+  rule through the task repository. The 2.1.2 replay keeps those outputs and
+  accepts regenerated baselines only after reviewing the diagnostic change.
 - E1 was measured with `rustc 1.101.0-nightly (249c1e4e3 2026-11-05)` from the
   `nightly-2026-11-06` toolchain, development profile, LLVM backend, shared
   compile admission, and the repository's recorded `polonius-alpha` posture (no

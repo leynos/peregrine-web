@@ -5,7 +5,7 @@
 
 use std::{collections::BTreeMap, future};
 
-use super::super::application::{AnnotationStore, TaskId};
+use super::super::application::{AnnotationStore, StoreError, TaskId};
 
 /// An immutable in-memory annotation store.
 pub struct MemoryAnnotations {
@@ -25,7 +25,11 @@ impl MemoryAnnotations {
 
 impl AnnotationStore for MemoryAnnotations {
     /// Returns the stored count, or zero for a task with no annotations.
-    fn count(&self, id: TaskId) -> impl Future<Output = u32> + Send {
-        future::ready(self.counts.get(&id).copied().unwrap_or(0))
+    ///
+    /// An immutable in-memory map cannot fail to answer, so this adapter never
+    /// reports [`StoreError`]. The port keeps failure explicit for adapters
+    /// whose reads can fail.
+    fn count(&self, id: TaskId) -> impl Future<Output = Result<u32, StoreError>> + Send {
+        future::ready(Ok(self.counts.get(&id).copied().unwrap_or(0)))
     }
 }

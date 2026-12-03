@@ -50,13 +50,16 @@ use peregrine_web::spike::{
 use crate::service_injection_specimen::{
     application::{
         AnnotationService,
+        AnnotationStore,
         DynTaskAnnotations,
         DynTaskQueries,
         RequestContext,
+        StoreError,
         Task,
         TaskError,
         TaskId,
         TaskQueries,
+        TaskRepository,
         TaskService,
         TaskView,
         TenantId,
@@ -163,16 +166,24 @@ pub fn counting_port(store: &Arc<MemoryTasks>) -> Arc<CountingQueries> {
 }
 
 /// Builds the annotation service the named suites inject.
+///
+/// The service authorizes against the same task store the arm reads, so a
+/// resource's annotation count follows the arm's own tasks.
 #[must_use]
-pub fn test_annotations() -> Arc<AnnotationService<MemoryAnnotations>> {
-    Arc::new(AnnotationService::new(Arc::new(MemoryAnnotations::new([]))))
+pub fn test_annotations(
+    store: &Arc<MemoryTasks>,
+) -> Arc<AnnotationService<MemoryAnnotations, MemoryTasks>> {
+    Arc::new(AnnotationService::new(
+        Arc::new(MemoryAnnotations::new([])),
+        Arc::clone(store),
+    ))
 }
 
 /// Builds the generic arm (G) over a counting port.
 #[must_use]
 pub fn generic_resource(
     port: &Arc<CountingQueries>,
-    annotations: &Arc<AnnotationService<MemoryAnnotations>>,
+    annotations: &Arc<AnnotationService<MemoryAnnotations, MemoryTasks>>,
 ) -> Arc<dyn Resource> {
     Arc::new(TasksResource::new(
         Arc::clone(port),
@@ -186,7 +197,7 @@ pub fn generic_resource(
 #[must_use]
 pub fn generic_over_erased_resource(
     port: &Arc<CountingQueries>,
-    annotations: &Arc<AnnotationService<MemoryAnnotations>>,
+    annotations: &Arc<AnnotationService<MemoryAnnotations, MemoryTasks>>,
 ) -> Arc<dyn Resource> {
     // Bind the concrete clone first so the unsizing coercion applies to the
     // value rather than being pushed into `Arc::clone`'s type parameter.
@@ -204,7 +215,7 @@ pub fn generic_over_erased_resource(
 #[must_use]
 pub fn erased_resource(
     port: &Arc<CountingQueries>,
-    annotations: &Arc<AnnotationService<MemoryAnnotations>>,
+    annotations: &Arc<AnnotationService<MemoryAnnotations, MemoryTasks>>,
 ) -> Arc<dyn Resource> {
     let concrete: Arc<CountingQueries> = Arc::clone(port);
     let erased: Arc<dyn DynTaskQueries> = concrete;
@@ -225,7 +236,7 @@ pub fn erased_resource(
 pub fn named_resource(
     name: &str,
     port: &Arc<CountingQueries>,
-    annotations: &Arc<AnnotationService<MemoryAnnotations>>,
+    annotations: &Arc<AnnotationService<MemoryAnnotations, MemoryTasks>>,
 ) -> Arc<dyn Resource> {
     match name {
         "G" => generic_resource(port, annotations),
@@ -275,7 +286,7 @@ pub fn counting_arms(runner: &ResourceRunner, store: &Arc<MemoryTasks>) -> Vec<C
         counting_port(store),
         counting_port(store),
     ];
-    let annotations = test_annotations();
+    let annotations = test_annotations(store);
     let resources: [(&'static str, Arc<dyn Resource>, &Arc<CountingQueries>); 3] = [
         ("G", generic_resource(&generic, &annotations), &generic),
         (
@@ -362,3 +373,23 @@ pub fn body_of(outcome: &InvocationOutcome) -> Option<String> {
 
 /// Compile-time witness that a resource type meets the router's bounds.
 pub const fn assert_send_sync_static<T: Send + Sync + 'static>() {}
+
+/// A task repository whose reads always fail.
+pub struct FailingTasks;
+
+impl TaskRepository for FailingTasks {
+    /// Reports a storage outage for every read.
+    fn find(&self, _id: TaskId) -> impl Future<Output = Result<Option<Task>, StoreError>> + Send {
+        std::future::ready(Err(StoreError))
+    }
+}
+
+/// An annotation store whose reads always fail.
+pub struct FailingAnnotationStore;
+
+impl AnnotationStore for FailingAnnotationStore {
+    /// Reports a storage outage for every read.
+    fn count(&self, _id: TaskId) -> impl Future<Output = Result<u32, StoreError>> + Send {
+        std::future::ready(Err(StoreError))
+    }
+}

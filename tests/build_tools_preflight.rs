@@ -264,6 +264,19 @@ fn preflight_matches_preview_components_by_their_installed_aliases() {
 }
 
 #[test]
+fn preflight_accepts_a_target_independent_component_listing() {
+    let fixture = ToolFixture::new().expect("create fake build tools with rust-src listed bare");
+    let complete = fixture
+        .check(false, None, None)
+        .expect("check a target-independent component listing");
+    assert!(
+        complete.status.success(),
+        "rustup's bare rust-src listing must satisfy the pin: {}",
+        String::from_utf8_lossy(&complete.stderr)
+    );
+}
+
+#[test]
 fn preflight_rejects_a_prefixed_but_different_toolchain() {
     let fixture = ToolFixture::new().expect("create fake build tools");
     fixture

@@ -31,6 +31,8 @@ compact and omits build output such as `target/`.
 │   ├── resource_policy_spike.rs
 │   └── service_injection/
 │       ├── application/
+│       ├── composition/
+│       │   └── validation.rs
 │       ├── http_adapter/
 │       ├── outbound/
 │       ├── composition.rs
@@ -89,6 +91,7 @@ compact and omits build output such as `target/`.
 │   ├── service_injection_contract.rs
 │   ├── service_injection_equivalence.rs
 │   ├── service_injection_example_executable.rs
+│   ├── service_injection_failures.rs
 │   ├── service_injection_layering.rs
 │   ├── spike_fixture_bounds.rs
 │   └── stub.rs

@@ -275,9 +275,11 @@ documented, and reasoned; do not use lint allowances to defer work. Code that
 reads environment values should receive an injected `mockable::Env` or a narrow
 equivalent, and tests should use `MockEnv` or a child process with controlled
 `Command::env` settings. The pinned nightly in `rust-toolchain.toml` supplies
-`clippy`, `rustfmt`, `rust-analyzer`, `rustc-codegen-cranelift-preview`, and
-`llvm-tools-preview` for the required lint, formatting, analysis, development,
-and coverage routes.
+`clippy`, `rustfmt`, `rust-analyzer`, `rustc-codegen-cranelift-preview`,
+`llvm-tools-preview`, and `rust-src` for the required lint, formatting,
+analysis, development, and coverage routes. The library sources keep rustc's
+`trybuild` diagnostics identical on a developer host and in CI, where a minimal
+toolchain installation would otherwise omit the standard-library snippets.
 
 Rust denies unknown, renamed, and removed lints, unsafe code, and missing
 documentation. Rustdoc denies missing crate-level documentation, broken
@@ -646,6 +648,17 @@ Fixtures. `tests/ui/service_injection/` holds the reviewed compile fixtures. A
 only after confirming a real contract change, and never use
 `TRYBUILD=overwrite` as a shortcut for a passing gate. The contract binary is
 in the `nested-cargo-builds` group and warms before timed tests (NC-010).
+Because some diagnostics quote the standard library, the pinned toolchain
+includes the `rust-src` component; without it a minimal CI installation would
+render the same error without those snippets and fail the reviewed baseline.
+
+Dependencies. `insta` 1.49.0 is a development-only dependency with default
+features off. It supplies the snapshot assertion in
+`tests/service_injection.rs` and stores the reviewed table in
+`tests/snapshots/service_injection__service_injection_outcomes.snap`; the
+lockfile gains only `insta` and its `similar` dependency. A changed snapshot is
+accepted only after the rendered table's semantic checks confirm the change is
+intended.
 
 Measurement commits. Measurement commits carry an
 `E1-Measurement: <scenario>/<shared|G|H|E>` trailer. Count files and sites with
@@ -660,6 +673,7 @@ Focused validation:
 ```sh
 cargo test --test service_injection_contract
 cargo test --test service_injection
+cargo test --test service_injection_failures
 cargo test --test service_injection_bdd
 cargo test --test service_injection_equivalence
 cargo test --test service_injection_layering

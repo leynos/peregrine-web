@@ -438,6 +438,26 @@ Sources checked on 2026-12-03:
   <https://falcon.readthedocs.io/en/stable/user/tutorial.html> (Falcon 4.4.0).
   It records the `TypeError` raised when a constructor argument is missing.
 
+### Post-measurement contract repair (2026-12-03)
+
+The measurements above are those of the tagged commits and are not rewritten.
+After measurement, review found two contract defects in the specimen and both
+were repaired before merge, without changing the retained decision:
+
+- The driven read ports hid storage failure. `TaskRepository::find` returned
+  `Option<Task>` and `AnnotationStore::count` returned `u32`, so an adapter
+  outage would have been indistinguishable from absence or a zero count. Both
+  now return `Result<_, StoreError>`, and the task and annotation use cases map
+  an outage to a distinct `Unavailable` error that the HTTP adapter answers
+  with 503 instead of 404 or a fabricated count.
+- The annotation use case accepted a request context it never consulted.
+  `AnnotationService` now takes the task repository and re-applies the same
+  tenant rule as `TaskService`, so a non-HTTP caller cannot count annotations
+  for another tenant's task by bypassing the resource.
+
+The repair touches every arm symmetrically and does not alter the file or site
+comparison recorded above; the arm table and decision remain as measured.
+
 ## Decision
 
 The pre-registered rule retains generic wiring when it is no worse than arm E

@@ -14,7 +14,15 @@ use http::StatusCode;
 use peregrine_web::spike::{Identity, Policy, RequestView, ResponseDraft};
 
 pub use self::{erased_tasks::ErasedTasksResource, generic_tasks::TasksResource};
-use super::application::{RequestContext, TaskError, TaskId, TaskView, TenantId, UserId};
+use super::application::{
+    AnnotationError,
+    RequestContext,
+    TaskError,
+    TaskId,
+    TaskView,
+    TenantId,
+    UserId,
+};
 
 /// The policy every specimen resource declares for `GET`.
 #[must_use]
@@ -102,20 +110,30 @@ pub fn parse_task_path(path: &str) -> Result<TaskId, AdapterRejection> {
 /// Projects one use-case result into a response draft.
 ///
 /// A missing task and a task owned by another tenant both answer 404 with the
-/// same body, which names only the identifier the caller requested. The
+/// same body, which names only the identifier the caller requested. A store
+/// outage answers 503 instead of disguising the failure as absence. The
 /// annotation count is only rendered for a task the caller can see.
 #[must_use]
-pub fn project(id: TaskId, result: Result<TaskView, TaskError>, count: u32) -> ResponseDraft {
+pub fn project(
+    id: TaskId,
+    result: Result<TaskView, TaskError>,
+    count: Result<u32, AnnotationError>,
+) -> ResponseDraft {
     match result {
-        Ok(view) => ResponseDraft::ok(Bytes::from(format!(
-            "task {}: {} (viewed by {}, as of {}, {} annotations)",
-            view.id(),
-            view.title(),
-            view.viewed_by().as_str(),
-            view.as_of(),
-            count,
-        ))),
+        Ok(view) => match count {
+            Ok(annotation_count) => ResponseDraft::ok(Bytes::from(format!(
+                "task {}: {} (viewed by {}, as of {}, {} annotations)",
+                view.id(),
+                view.title(),
+                view.viewed_by().as_str(),
+                view.as_of(),
+                annotation_count,
+            ))),
+            Err(AnnotationError::NotFound) => missing_task(id),
+            Err(AnnotationError::Unavailable) => storage_unavailable(),
+        },
         Err(TaskError::NotFound { .. }) => missing_task(id),
+        Err(TaskError::Unavailable) => storage_unavailable(),
     }
 }
 
@@ -124,5 +142,13 @@ fn missing_task(id: TaskId) -> ResponseDraft {
     ResponseDraft::new(
         StatusCode::NOT_FOUND,
         Bytes::from(format!("task {id} not found")),
+    )
+}
+
+/// Builds the response for a storage outage.
+const fn storage_unavailable() -> ResponseDraft {
+    ResponseDraft::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        Bytes::from_static(b"storage is unavailable"),
     )
 }
