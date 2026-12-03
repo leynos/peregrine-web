@@ -294,7 +294,14 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
     `markdownlint` with spelling; and `nixie`. Commits: `284881f` (compile
     contract), `dd24df1` (specimen and runtime witnesses), `fd62d8f`
     (property and seeded faults), `42bbace` (layering and executable).
-- [ ] `EP-M3` change-surface measurement.
+- [x] (2026-12-03) `EP-M3` change-surface measurement: S-driven shared
+  (`eae2f07`), S-driving shared 1 and 2 (`eea56f3`, `fba3f02`), and arms G, E,
+  and H (`a2ea702`, `0bbd7ab`, `91465b8`), each gated. The two
+  missing-dependency fixtures (`9058862`) complete `REQ-visible-deps`. The
+  pre-registered rule retains generic wiring: 8 files and 16 sites against arm
+  E's 9 and 19, with both diagnostics naming the port trait. H1 is revised:
+  generic wiring removes forwarding functions and moves missing-dependency
+  detection to compile time, but changes more files than every comparator.
 - [ ] `EP-M4` decision, documentation, and roadmap closure.
 
 ## Surprises & discoveries
@@ -383,6 +390,21 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
 - 2026-12-03 (implementation): the Falcon `TypeError` claim is demonstrated in
   the WSGI tutorial, not the ASGI tutorial. The ASGI tutorial shows constructor
   injection inside `create_app`; the ledger cites each claim to its own page.
+- 2026-12-03 (`EP-M3`): the generic constructor's arity diagnostic contains
+  `TaskAnnotations` through the impl's `A: ?Sized + TaskAnnotations + 'static`
+  bound, so primary measure 4 answers yes for arms G and H as well as E. The
+  decision therefore turns on files and sites, which favour generic wiring.
+- 2026-12-03 (`EP-M3`): `Arc::clone(&concrete)` with an expected
+  `Arc<dyn Trait>` pushes the dyn type into `clone`'s type parameter; erased
+  call sites need an explicit `as Arc<dyn Trait>` unsizing cast.
+- 2026-12-03 (`EP-M3`): adding the annotation ports one commit before any arm
+  consumes them leaves them dead in the example crate. A module-scoped
+  `#![expect(dead_code, reason = ...)]` in the shared commit, removed by arm G,
+  was the gate-clean route; the churn is recorded in the ledger.
+- 2026-12-03 (`EP-M3`): the first missing-dependency fixtures supplied
+  `Arc::new(())` as the omitted argument, so `E0277` preceded `E0061`. The
+  fixtures now name the concrete types and supply only the task service, making
+  the arity error primary.
 
 ## Decision log
 
@@ -471,6 +493,16 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
   against the approved 4,000. The file budget is not at risk. Verification was
   kept complete rather than compressed; the measured deviation and its
   rationale are recorded under `Tolerances`.
+- 2026-12-03, measured (`EP-M3`): retain generic resource wiring. In `S-driven`
+  both generic and erased wiring are zero. In `S-driving` the better generic
+  arm is no worse than arm E on forwarding functions (both zero) and on the
+  missing-dependency diagnostic (both name the port trait), and it is strictly
+  better on files (8 versus 9) and sites (16 versus 19). The generic
+  constructor's `E0061` block names `TaskAnnotations` through its
+  `A: ?Sized + TaskAnnotations + 'static` bound, so the diagnostic measure does
+  not separate the arms as the plan anticipated. H1 is revised: resource-local
+  injection removes forwarding layers and moves dependency errors to compile
+  time, but changes more files than every comparator. ADR 009 records this.
 - 2026-12-03, implementation (before `EP-M3` starts): the `S-driving`
   observable projection lands in a second shared commit after the three arm
   commits. Adding the annotations dependency to one arm at a time would make
@@ -484,9 +516,35 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
 
 ## Outcomes & retrospective
 
-Not started. Record, at completion: the measured values per arm and per
-comparator, the retained boundary, whether H1 survived its rejection
-conditions, residual gaps for 1.3.2 and 2.1.2, and lessons for the plan format.
+Implementation completed 2026-12-03. The measured values and comparator
+verdicts are in the
+[experiment ledger](../service-injection-experiment.md); [ADR 009](../adrs/adr-0009-resource-service-storage.md)
+records the retained boundary.
+
+- Retained boundary: generic resource wiring is the documented default,
+  `TasksResource<S: ?Sized + TaskQueries, A: ?Sized + TaskAnnotations>`.
+  Concrete storage avoids the forward bridge and allocation; the dyn
+  instantiation keeps the substitution seam. Arm E (`ErasedTasksResource`)
+  remains permitted where an application needs an object-safe, non-generic
+  constructor, but it is not the default.
+- H1: revised. Generic wiring authors no forwarding functions (Actix's façade
+  has one per operation) and detects a missing dependency at compile time, no
+  later than Actix's request-time 500 or Falcon's startup `TypeError`, but it
+  changes more files than every comparator for a dependency with its own port,
+  service, and store.
+- Surprises: the generic constructor's arity diagnostic names `TaskAnnotations`
+  through its impl bound; erased call sites need explicit unsizing casts; the
+  shared ports needed temporary dead-code expectations until their first
+  consumer.
+- Residual gaps: E1 exercises one read use case; mutation, unit of work, and a
+  non-HTTP driver remain in 1.3.2. The pass fixtures and port shapes are fixed
+  for 2.1.2's dual-checker rerun.
+- Budget: the code change is projected at about 4,700 net lines against the
+  4,000 estimate; the deviation is recorded under `Tolerances`.
+- Lessons for the plan format: a per-arm measurement needs a gate-clean staging
+  strategy for a shared port before its first consumer; pre-register how to
+  make a constructor-arity diagnostic unambiguous (supply only the retained
+  argument) and how item counts treat attributes and re-exports.
 
 ## Context and orientation
 
