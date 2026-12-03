@@ -50,6 +50,7 @@ use peregrine_web::spike::{
 use crate::service_injection_specimen::{
     application::{
         AnnotationService,
+        DynTaskAnnotations,
         DynTaskQueries,
         RequestContext,
         Task,
@@ -200,12 +201,13 @@ pub fn generic_over_erased_resource(
 #[must_use]
 pub fn erased_resource(
     port: &Arc<CountingQueries>,
-    _annotations: &Arc<AnnotationService<MemoryAnnotations>>,
+    annotations: &Arc<AnnotationService<MemoryAnnotations>>,
 ) -> Arc<dyn Resource> {
     let concrete: Arc<CountingQueries> = Arc::clone(port);
     let erased: Arc<dyn DynTaskQueries> = concrete;
     Arc::new(ErasedTasksResource::new(
         erased,
+        Arc::clone(annotations) as Arc<dyn DynTaskAnnotations>,
         Arc::new(()),
         resource_policy(),
     ))

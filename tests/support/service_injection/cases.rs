@@ -36,7 +36,7 @@ use peregrine_web::spike::{
 use crate::{
     service_injection_fixtures::{PermitAuthenticated, TEST_NOW, register_get, test_annotations},
     service_injection_specimen::{
-        application::{DynTaskQueries, Task, TaskId, TaskService, TenantId},
+        application::{DynTaskAnnotations, DynTaskQueries, Task, TaskId, TaskService, TenantId},
         http_adapter::{ErasedTasksResource, TasksResource, resource_policy},
         outbound::{FixedClock, MemoryTasks},
     },
@@ -239,6 +239,7 @@ pub async fn run_arms(case: &GeneratedCase) -> Vec<Normalized> {
         )),
         Arc::new(ErasedTasksResource::new(
             first as Arc<dyn DynTaskQueries>,
+            Arc::clone(&annotations) as Arc<dyn DynTaskAnnotations>,
             Arc::new(()),
             resource_policy(),
         )),

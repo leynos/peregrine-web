@@ -31,6 +31,7 @@ use peregrine_web::spike::{
 use super::{
     application::{
         AnnotationService,
+        DynTaskAnnotations,
         DynTaskQueries,
         Task,
         TaskId,
@@ -246,6 +247,7 @@ fn register_arms(
             "E",
             Arc::new(ErasedTasksResource::new(
                 erased_first,
+                Arc::clone(&annotations) as Arc<dyn DynTaskAnnotations>,
                 Arc::new(()),
                 resource_policy(),
             )),
