@@ -236,16 +236,29 @@ plan can absorb them. Q-INSTA remains open only for 1.2.1's own contract test.
 ## Measurements
 
 The counting rules are those in
-[Pre-registered measures](#pre-registered-measures). The commit identifiers are
-the current branch's equivalents: rebases rewrote the measurement commits after
-the counts were taken, so a historical SHA quoted elsewhere maps to the
-identifiers used here. Files are counted under `examples/service_injection/`;
-sites are distinct items (type definitions, impl blocks, free functions,
-constructor call sites) in the same diffs; a forwarding function is an
-application-authored pass-through on the responder-to-use-case path. Test and
-snapshot updates are named where they accompany a commit but are outside the
-file measure. The missing-dependency fixtures are an evidence commit, not an
-arm wiring commit.
+[Pre-registered measures](#pre-registered-measures). The identifiers below are
+the values at this candidate's history. Rebases rewrote the measurement commits
+after the counts were taken, so Table 10 maps every earlier identifier to its
+current equivalent; the specimen patches and counts are unchanged by the
+rewrites. Files are counted under `examples/service_injection/`; sites are
+distinct items (type definitions, impl blocks, free functions, constructor call
+sites) in the same diffs; a forwarding function is an application-authored
+pass-through on the responder-to-use-case path. Test and snapshot updates are
+named where they accompany a commit but are outside the file measure. The
+missing-dependency fixtures are an evidence commit, not an arm wiring commit.
+
+| Role                   | Original  | First rebase | Current   |
+| ---------------------- | --------- | ------------ | --------- |
+| `S-driven/shared`      | `4925145` | `0d289ca`    | `368fa30` |
+| `S-driving/shared` (1) | `71b7a87` | `64fda00`    | `dbeef8a` |
+| `S-driving/G`          | `c53b03f` | `730d86a`    | `670acfe` |
+| `S-driving/E`          | `38a8952` | `8c20305`    | `5a6a7f3` |
+| `S-driving/H`          | `f32eadf` | `1974dab`    | `f817b35` |
+| `S-driving/shared` (2) | `f055ecd` | `f9a42e0`    | `9180edb` |
+| Fixture evidence       | `0f5e41b` | `e2775ae`    | `e17622a` |
+
+_Table 10: Measurement commit identifiers across the rebases. The original
+identifiers are historical; the current column is what the tables above use._
 
 ### `S-driven`
 
@@ -263,7 +276,7 @@ _Table 4: S-driven arm commits; the shared commit carries the scenario. The
 per-arm zero rows mean that no arm-specific commit exists: the shared 7 files
 and 17 sites apply to every arm equally and are not repeated in each row._
 
-Shared commit `0d289ca` (`S-driven/shared`): 7 files, 17 sites, 0 authored
+Shared commit `368fa30` (`S-driven/shared`): 7 files, 17 sites, 0 authored
 forwarding functions. The arm commits are empty and the ledger records zero.
 The missing-dependency diagnostic does not apply: no arm constructor gains a
 clock argument, because the use case calls the driven port.
@@ -305,17 +318,17 @@ than estimated._
 
 ### `S-driving`
 
-The scenario adds the driving annotation port. Shared commit `64fda00` declares
+The scenario adds the driving annotation port. Shared commit `dbeef8a` declares
 the ports, service, and store; the arm commits wire one storage shape each;
-shared commit `f9a42e0` makes the count part of every arm's response.
+shared commit `9180edb` makes the count part of every arm's response.
 
 | Commit    | Role     | Files changed | Sites changed | Forwarding functions | Diagnostic names dependency |
 | --------- | -------- | ------------- | ------------- | -------------------- | --------------------------- |
-| `64fda00` | Shared 1 | 5             | 12            | 0                    | not applicable              |
-| `730d86a` | G        | 5             | 5             | 0                    | yes                         |
-| `8c20305` | E        | 4             | 7             | 0                    | yes                         |
-| `1974dab` | H        | 2             | 2             | 0                    | yes (arm G's constructor)   |
-| `f9a42e0` | Shared 2 | 3             | 3             | 0                    | not applicable              |
+| `dbeef8a` | Shared 1 | 5             | 12            | 0                    | not applicable              |
+| `670acfe` | G        | 5             | 5             | 0                    | yes                         |
+| `5a6a7f3` | E        | 4             | 7             | 0                    | yes                         |
+| `f817b35` | H        | 2             | 2             | 0                    | yes (arm G's constructor)   |
+| `9180edb` | Shared 2 | 3             | 3             | 0                    | not applicable              |
 
 _Table 5: S-driving change surface by commit._
 

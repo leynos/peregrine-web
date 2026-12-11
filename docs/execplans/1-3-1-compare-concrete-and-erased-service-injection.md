@@ -194,7 +194,7 @@ Budget revision (2026-12-03, publication and assessment review). Re-running
 this section's counting commands at the final head gives 5,660 net code lines
 across 52 files (exactly the 52-file budget after the two test-support files
 adapted for main's warm-up change), 44 net configuration lines across 3 files,
-and 1,065 net documentation lines across 12 files. The completion measurement
+and 1,078 net documentation lines across 12 files. The completion measurement
 was 4,816/44; the publication repair and the assessment repair account for the
 difference. Earlier interim figures (5,265/49) predate the assessment repair,
 and the first 5,213/47 figure was miscomputed from a working-tree `git diff`
@@ -381,9 +381,9 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
     contract), `dd24df1` (specimen and runtime witnesses), `fd62d8f`
     (property and seeded faults), `42bbace` (layering and executable).
 - [x] (2026-12-03) `EP-M3` change-surface measurement: S-driven shared
-  (`0d289ca`), S-driving shared 1 and 2 (`64fda00`, `f9a42e0`), and arms G, E,
-  and H (`730d86a`, `8c20305`, `1974dab`), each gated. The two
-  missing-dependency fixtures (`e2775ae`) complete `REQ-visible-deps`. The
+  (`368fa30`), S-driving shared 1 and 2 (`dbeef8a`, `9180edb`), and arms G, E,
+  and H (`670acfe`, `5a6a7f3`, `f817b35`), each gated. The two
+  missing-dependency fixtures (`e17622a`) complete `REQ-visible-deps`. The
   pre-registered rule retains generic wiring: 8 files and 17 sites against arm
   E's 9 and 19, with both diagnostics naming the port trait. H1 is revised:
   generic wiring removes forwarding functions and moves missing-dependency
@@ -658,10 +658,10 @@ records the retained boundary.
   compile-fixture controls are linked, and the `EP-M2` checklist is consistent
   with the completion status. The budget record now uses the plan's own
   committed-diff command: 5,660 net code lines across 52 files, configuration
-  44/3, documentation 1,065/12.
+  44/3, documentation 1,078/12.
 - Budget: the code change is 5,660 net lines across 52 files against the 4,000
   estimate and exactly at the 52-file budget; configuration (44/3) and
-  documentation (1,065/12) are within their budgets. The completion measurement
+  documentation (1,078/12) are within their budgets. The completion measurement
   before the review repairs was 4,816/44; the repairs' addition and the
   corrected counting are recorded under `Tolerances`, where the original
   deviation is also recorded.
@@ -1856,7 +1856,7 @@ closed without its ADR before `EP-M4`.
   dependency-inclusive; comparator role counts and secondary measures are
   reported; the two later fixture controls are linked; the `EP-M2` checkbox is
   consistent with completion; and the budget record uses the plan's
-  committed-diff command (5,660/52 code, 44/3 configuration, 1,065/12
+  committed-diff command (5,660/52 code, 44/3 configuration, 1,078/12
   documentation). No arm shape or decision changed.
 - 2026-12-03: applied the follow-up assessment. Arm H's witnesses and the
   property now pass the annotation port through `dyn DynTaskAnnotations`, so
@@ -1874,7 +1874,7 @@ closed without its ADR before `EP-M4`.
   comparator sites and secondary measures; the plan's remaining 16-site figure
   is corrected to 17; and the measurement commit identifiers are the current
   post-rebase equivalents, with the rebase explained. The budget is 5,660/52
-  code, 44/3 configuration, and 1,065/12 documentation. The budget exception
+  code, 44/3 configuration, and 1,078/12 documentation. The budget exception
   and the decision-rule interpretation remain plan-owner decisions and are
   recorded as such.
 - 2026-12-11: the plan owner authorized raising the code ceiling to 8,000 net
@@ -1883,3 +1883,8 @@ closed without its ADR before `EP-M4`.
   carries the authorized ceiling, the spend breakdown, and the
   duplication/reuse record; ADR 009 and the experiment ledger record the
   accepted reading and the rejected per-scenario alternative. No code changed.
+- 2026-12-11: rebased onto `6d4e06b` after prerequisite PR #99 updated
+  `serde_json` to 1.0.157 for RUSTSEC-2026-0659/0649/0650. The rebase rewrote
+  the measurement commits again; the experiment ledger now carries Table 10,
+  mapping the original, first-rebase, and current identifiers. No content or
+  count changed.
