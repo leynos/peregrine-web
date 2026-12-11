@@ -141,7 +141,9 @@ git diff --numstat "$base"..HEAD -- docs README.md ':(exclude)docs/execplans' \
   | awk '{n+=$1-$2; f++} END {print n" net lines, "f" files"}'
 ```
 
-- Code: stop if the change exceeds 4,000 net lines or 52 files.
+- Code: stop if the change exceeds 8,000 net lines or 52 files. The ceiling
+  was raised from 4,000 to 8,000 on 2026-12-11 by explicit owner authorization;
+  the measured realization and the spend record are below.
 - Configuration: stop if the change exceeds 200 net lines or 6 files.
   `Cargo.lock` counts. With `default-features = false`, `insta` adds two
   packages (`insta` and `similar`); the rest is the nextest warm-up scripts
@@ -192,13 +194,13 @@ Budget revision (2026-12-03, publication and assessment review). Re-running
 this section's counting commands at the final head gives 5,660 net code lines
 across 52 files (exactly the 52-file budget after the two test-support files
 adapted for main's warm-up change), 44 net configuration lines across 3 files,
-and 1,063 net documentation lines across 12 files. The completion measurement
+and 1,065 net documentation lines across 12 files. The completion measurement
 was 4,816/44; the publication repair and the assessment repair account for the
 difference. Earlier interim figures (5,265/49) predate the assessment repair,
 and the first 5,213/47 figure was miscomputed from a working-tree `git diff`
 that excluded new files; the plan's committed-diff command is authoritative. The
 `rust-src` line lives in `rust-toolchain.toml`, which this section's
-configuration command does not count, so configuration remains 48/3. The repair
+configuration command does not count, so configuration remains 44/3. The repair
 is contract work found by review: explicit storage failure, an enforced
 annotation tenant rule, failing-path tests for the composition root, an
 independent oracle and stronger table validation, and a deterministic
@@ -208,6 +210,62 @@ the overrun to the user and aborted without a prompt; the user's standing
 instruction to continue until completion or an intractable impasse remains the
 operative authority, and the measured realization is recorded here rather than
 silently applied.
+
+Authorized budget exception (2026-12-11). The plan owner authorized raising the
+code ceiling from 4,000 to 8,000 net lines, with the 52-file limit unchanged.
+The measured change is 5,660 net lines across 52 files, so it is inside the
+authorized ceiling. This supersedes the earlier "recorded, not approved" note;
+the 4,000-line figure above remains the original estimate and the 8,000-line
+figure is the authorized limit.
+
+Spend record. Net lines at the acceptance candidate, by area:
+
+| Area                            | Net lines | Files  | Contents                                                                 |
+| ------------------------------- | --------- | ------ | ------------------------------------------------------------------------ |
+| Application layer               | 478       | 6      | ports, use cases, context, clock, erased bridges                         |
+| HTTP adapter                    | 334       | 3      | generic and erased resources, projection, parsers                        |
+| Composition root and validation | 502       | 2      | arm wiring, named cases, table post-conditions                           |
+| Outbound adapters               | 110       | 4      | immutable task and annotation stores, fixed clock                        |
+| Example entry point             | 29        | 1      | silent executable                                                        |
+| Test support                    | 1,158     | 5      | specimen mount, counting ports, generators, oracle, fixtures             |
+| Integration test binaries       | 1,379     | 8      | named, BDD, property, contract, layering, executable, failures, identity |
+| Compile fixtures and baselines  | 1,603     | 17     | ten fixtures and seven reviewed `.stderr` files                          |
+| Feature file and snapshot       | 46        | 2      | Gherkin scenarios, rendered outcome table                                |
+| Build-tool support              | 21        | 4      | `rust-src` preflight and the nested-build warm-up route                  |
+| **Total**                       | **5,660** | **52** |                                                                          |
+
+Tests, fixtures, and their support account for 4,186 lines (74%); production
+example code is 1,453 lines (26%); build-tool support is 21 lines. The verify-
+heavy split is deliberate: the plan's acceptance criteria are mostly compile
+contracts and runtime witnesses, not framework code.
+
+Duplication removed during the work. One shared `StoreError` serves both driven
+ports; one `default_case` helper replaces the two near-identical anonymous and
+bad-principal builders; `assert_outage_answers` owns the per-arm 503 assertions;
+`OwnedArm` plus `assert_own_service` own the three-arm identity checks; one
+`fixture_view` builds the repeated task views in the `E0119` fixture; the table
+validator reuses `CASES` and `OutcomeRow` and splits its checks into small
+helpers; `three_arms`, `complete_case`, `scoped_store`, and `counting_*` are
+shared by every suite; the oracle's class derivation is also used by the
+coverage witness; and the counting ports live once in
+`tests/support/service_injection/counting.rs`.
+
+Reuse instead of new code (NIH). The specimen builds on the existing
+`peregrine_web::spike` surface (`Resource`, `ResourceRunner`, `Policy`,
+`AllocationId`, `ResponseDraft`, `InvocationOutcome`) and on the repository's
+existing `async-trait`, `thiserror`, `rstest`, `rstest-bdd`, `proptest`,
+`insta`, and `tokio` dependencies. No runtime dependency was added; the only
+new dependency is the admitted development-only `insta`. The warm-ups reuse the
+Make/nextest nested-build route rather than a bespoke harness, and the suites
+reuse `MemoryTasks`/`MemoryAnnotations` and the fixture enforcer instead of
+per-test stores and policies.
+
+Unnecessary code avoided or removed. A separate `application/store.rs` was
+folded back into `tasks.rs` after the file budget tightened; no separate
+annotation-store error enum, service container, locator, universal context, or
+request-time lookup was introduced; validation reuses the demonstration's own
+case list and row type; and the test files were split only to respect the
+400-line limit, with shared helpers moved rather than copied.
 
 Budget rationale. The only comparable plan is
 `docs/execplans/1-1-3-compile-resource-policy-and-async-ownership-spike.md`.
@@ -600,10 +658,10 @@ records the retained boundary.
   compile-fixture controls are linked, and the `EP-M2` checklist is consistent
   with the completion status. The budget record now uses the plan's own
   committed-diff command: 5,660 net code lines across 52 files, configuration
-  44/3, documentation 1,063/12.
+  44/3, documentation 1,065/12.
 - Budget: the code change is 5,660 net lines across 52 files against the 4,000
   estimate and exactly at the 52-file budget; configuration (44/3) and
-  documentation (1,063/12) are within their budgets. The completion measurement
+  documentation (1,065/12) are within their budgets. The completion measurement
   before the review repairs was 4,816/44; the repairs' addition and the
   corrected counting are recorded under `Tolerances`, where the original
   deviation is also recorded.
@@ -1798,7 +1856,7 @@ closed without its ADR before `EP-M4`.
   dependency-inclusive; comparator role counts and secondary measures are
   reported; the two later fixture controls are linked; the `EP-M2` checkbox is
   consistent with completion; and the budget record uses the plan's
-  committed-diff command (5,660/52 code, 44/3 configuration, 1,063/12
+  committed-diff command (5,660/52 code, 44/3 configuration, 1,065/12
   documentation). No arm shape or decision changed.
 - 2026-12-03: applied the follow-up assessment. Arm H's witnesses and the
   property now pass the annotation port through `dyn DynTaskAnnotations`, so
@@ -1816,6 +1874,12 @@ closed without its ADR before `EP-M4`.
   comparator sites and secondary measures; the plan's remaining 16-site figure
   is corrected to 17; and the measurement commit identifiers are the current
   post-rebase equivalents, with the rebase explained. The budget is 5,660/52
-  code, 44/3 configuration, and 1,063/12 documentation. The budget exception
+  code, 44/3 configuration, and 1,065/12 documentation. The budget exception
   and the decision-rule interpretation remain plan-owner decisions and are
   recorded as such.
+- 2026-12-11: the plan owner authorized raising the code ceiling to 8,000 net
+  lines (52-file limit unchanged; measured 5,660/52) and accepted the
+  across-scenarios reading of the decision rule. The `Tolerances` section now
+  carries the authorized ceiling, the spend breakdown, and the
+  duplication/reuse record; ADR 009 and the experiment ledger record the
+  accepted reading and the rejected per-scenario alternative. No code changed.

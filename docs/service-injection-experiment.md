@@ -555,7 +555,10 @@ were repaired before merge, without changing the retained decision:
   for another tenant's task by bypassing the resource.
 
 The repair touches every arm symmetrically and does not alter the file or site
-comparison recorded above; the arm table and decision remain as measured.
+comparison recorded above; the arm table and decision remain as measured. The
+plan owner authorized the 8,000-line code ceiling on 2026-12-11; the measured
+5,660 net code lines are within it, and the ExecPlan records the spend and the
+duplication-avoidance work.
 
 ## Decision
 
@@ -569,11 +572,10 @@ shared commits are included: 8 files and 17 sites against arm E's 9 and 19.
 Interpretation of the rule. The sentence admits two readings: a strict
 advantage in each scenario, or a strict advantage once across the scenarios.
 `S-driven` is fully shared and cannot differentiate the arms, so the first
-reading selects arm E and the second retains generic wiring. The decision above
-applies the second reading, which was the reading used when the measurement was
-recorded. This ambiguity in the pre-registered wording must be settled by the
-plan owner before 2.1.2 relies on the ADR; if the per-scenario reading is
-intended, arm E becomes the default and ADR 009 must be amended.
+reading selects arm E and the second retains generic wiring. The plan owner
+reviewed both readings on 2026-12-11 and accepted the across-scenarios reading,
+which is the reading the decision above applies. The per-scenario reading is
+recorded as the rejected alternative, so the ambiguity is settled for 2.1.2.
 
 Generic resource wiring is therefore the documented default:
 `TasksResource<S: ?Sized + TaskQueries, A: ?Sized + TaskAnnotations>`. Concrete

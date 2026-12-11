@@ -127,11 +127,11 @@ the diagnostic measure did not separate the arms as the plan anticipated.
 
 The rule's wording is ambiguous between "strictly better in each scenario" and
 "strictly better once across the scenarios". `S-driven` is fully shared and
-ties; the per-scenario reading would select arm E. This ADR applies the
-across-scenarios reading, which was the reading used when the decision was
-recorded. The plan owner must settle the ambiguity before 2.1.2; if the
-per-scenario reading is intended, this decision is superseded and arm E becomes
-the default.
+ties; the per-scenario reading would select arm E. On 2026-12-11 the plan owner
+reviewed both readings and **accepted the across-scenarios reading**: generic
+wiring is retained when it is no worse in both scenarios and strictly better on
+at least one measure across them. The per-scenario reading is recorded here as
+the rejected alternative; the ambiguity is settled for the 2.1.2 replay.
 
 ## Consequences
 
