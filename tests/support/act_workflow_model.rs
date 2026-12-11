@@ -32,5 +32,5 @@ pub(super) struct Step {
     pub(super) uses: Option<String>,
     /// Action inputs, retained as YAML values.
     #[serde(default)]
-    pub(super) with: BTreeMap<String, serde_yaml::Value>,
+    pub(super) with: BTreeMap<String, serde_json::Value>,
 }

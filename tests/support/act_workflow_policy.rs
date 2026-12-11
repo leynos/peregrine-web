@@ -1,6 +1,6 @@
 //! Exact known CI shell scripts, step guards, and environment contracts.
 
-use serde_yaml::Value;
+use serde_json::Value;
 
 use super::{at, text};
 
@@ -87,8 +87,8 @@ fn valid_step_env(item: &Value, name: Option<&str>) -> bool {
         _ => &[],
     };
     at(item, &["env"])
-        .and_then(Value::as_mapping)
-        .map_or(0, serde_yaml::Mapping::len)
+        .and_then(Value::as_object)
+        .map_or(0, serde_json::Map::len)
         == expected.len()
         && expected
             .iter()

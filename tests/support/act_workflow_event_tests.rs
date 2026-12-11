@@ -1,7 +1,7 @@
 //! Direct event-shape regressions for hosted validation and optional manual Act.
 
 use rstest::rstest;
-use serde_yaml::Value;
+use serde_json::Value;
 
 use super::super::{
     valid_hosted_events,
@@ -53,7 +53,7 @@ const MANUAL: &str = "on: {workflow_dispatch: null}";
     false
 )]
 fn hosted_events_require_exact_mapping(#[case] source: &str, #[case] expected: bool) {
-    let value: Value = serde_yaml::from_str(source).expect("parse hosted event fixture");
+    let value: Value = serde_saphyr::from_str(source).expect("parse hosted event fixture");
     assert_eq!(
         valid_hosted_events(&value),
         expected,
@@ -90,7 +90,7 @@ fn hosted_events_require_exact_mapping(#[case] source: &str, #[case] expected: b
     false
 )]
 fn pull_request_types_require_exact_order(#[case] source: &str, #[case] expected: bool) {
-    let value: Value = serde_yaml::from_str(source).expect("parse PR types fixture");
+    let value: Value = serde_saphyr::from_str(source).expect("parse PR types fixture");
     assert_eq!(
         valid_pull_request_types(&value),
         expected,
@@ -111,7 +111,7 @@ fn pull_request_types_require_exact_order(#[case] source: &str, #[case] expected
 #[case::scalar_dispatch("on: {workflow_dispatch: true}", false)]
 #[case::sequence_dispatch("on: {workflow_dispatch: []}", false)]
 fn manual_events_require_only_null_dispatch(#[case] source: &str, #[case] expected: bool) {
-    let value: Value = serde_yaml::from_str(source).expect("parse manual event fixture");
+    let value: Value = serde_saphyr::from_str(source).expect("parse manual event fixture");
     assert_eq!(
         valid_manual_events(&value),
         expected,
@@ -129,8 +129,8 @@ fn trigger_boundary_composes_independent_predicates(
     #[case] manual: &str,
     #[case] expected: bool,
 ) {
-    let ci: Value = serde_yaml::from_str(hosted).expect("parse hosted composition fixture");
-    let act: Value = serde_yaml::from_str(manual).expect("parse manual composition fixture");
+    let ci: Value = serde_saphyr::from_str(hosted).expect("parse hosted composition fixture");
+    let act: Value = serde_saphyr::from_str(manual).expect("parse manual composition fixture");
     assert_eq!(
         valid_triggers(&ci, &act),
         expected,

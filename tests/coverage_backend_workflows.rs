@@ -1,6 +1,6 @@
 //! Contracts for the hosted coverage backend and Act's development defaults.
 
-use serde_yaml::Value;
+use serde_json::Value;
 
 const CI: &str = include_str!("../.github/workflows/ci.yml");
 const MAIN: &str = include_str!("../.github/workflows/coverage-main.yml");
@@ -14,9 +14,9 @@ fn string<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
     path(value, keys).and_then(Value::as_str)
 }
 
-fn parse_workflow(source: &str) -> Result<Value, serde_yaml::Error> {
-    serde_yaml::from_str::<serde_yaml::Mapping>(source)?;
-    serde_yaml::from_str(source)
+fn parse_workflow(source: &str) -> Result<Value, serde_saphyr::Error> {
+    serde_saphyr::from_str::<serde_json::Map<String, serde_json::Value>>(source)?;
+    serde_saphyr::from_str(source)
 }
 
 /// Measured coverage needs lld without the development-only linker or frontend.
@@ -71,7 +71,7 @@ fn measured_coverage_problem(steps: &[Value]) -> Option<&'static str> {
 
 /// Explain a hosted job's first missing backend or setup requirement.
 fn hosted_job_problem(job: &Value) -> Option<&'static str> {
-    let Some(steps) = path(job, &["steps"]).and_then(Value::as_sequence) else {
+    let Some(steps) = path(job, &["steps"]).and_then(Value::as_array) else {
         return Some("missing hosted job steps");
     };
     setup_problem(steps).or_else(|| measured_coverage_problem(steps))
@@ -82,7 +82,7 @@ fn hosted_coverage_selects_llvm_and_excludes_development_flags() {
     for (file, source) in [("ci.yml", CI), ("coverage-main.yml", MAIN)] {
         let document = parse_workflow(source).expect("parse hosted workflow with unique keys");
         let jobs = path(&document, &["jobs"])
-            .and_then(Value::as_mapping)
+            .and_then(Value::as_object)
             .expect("read hosted workflow jobs");
         assert!(
             !jobs.is_empty(),
@@ -102,7 +102,7 @@ fn hosted_coverage_selects_llvm_and_excludes_development_flags() {
 fn hosted_coverage_rejects_inherited_dev_flags() {
     let document = parse_workflow(CI).expect("parse the hosted coverage fixture");
     let steps = path(&document, &["jobs", "build-test", "steps"])
-        .and_then(Value::as_sequence)
+        .and_then(Value::as_array)
         .expect("read CI's coverage route");
     let coverage = steps
         .iter()
@@ -118,12 +118,9 @@ fn hosted_coverage_rejects_inherited_dev_flags() {
         let mut mutated = coverage.clone();
         mutated
             .get_mut("env")
-            .and_then(Value::as_mapping_mut)
+            .and_then(Value::as_object_mut)
             .expect("edit a coverage environment")
-            .insert(
-                Value::String("RUSTFLAGS".to_owned()),
-                Value::String(flags.to_owned()),
-            );
+            .insert("RUSTFLAGS".to_owned(), Value::String(flags.to_owned()));
         assert!(
             !coverage_step_is_safe(&mutated),
             "a mutated hosted coverage flag set must fail isolation: {flags}"
@@ -135,7 +132,7 @@ fn hosted_coverage_rejects_inherited_dev_flags() {
 fn act_setup_preserves_cargo_defaults() {
     let document = parse_workflow(ACT).expect("parse Act workflow with unique keys");
     let steps = path(&document, &["jobs", "act-validation", "steps"])
-        .and_then(Value::as_sequence)
+        .and_then(Value::as_array)
         .expect("read Act job steps");
     let setup = steps
         .iter()
