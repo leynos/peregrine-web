@@ -1,0 +1,1675 @@
+# 1.2.1 Establish the minimal dependency and feature baseline
+
+This ExecPlan (execution plan) is a living document. The sections `Constraints`,
+`Tolerances`, `Risks`, `Progress`, `Surprises & discoveries`, `Decision log`,
+`Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
+be kept up to date as work proceeds.
+
+Status: DRAFT (expert review, 1.3.1 coordination, and the Q-INSTA and Q-YAML
+answers applied; awaiting user approval)
+
+Stacked on: branch `replace-serde-yaml-with-serde-saphyr`, the prerequisite
+pull request that replaces `serde_yaml` with `serde-saphyr` (D13).
+
+Branch: `1-2-1-minimal-dependency-and-feature-baseline`
+
+Roadmap item: `1.2.1` in `docs/roadmap.md`.
+
+## Purpose / big picture
+
+Peregrine Web is an experimental, resource-oriented HTTP framework written in
+Rust. Today the crate's only library content is the experimental specimen under
+`src/spike/`, which roadmap task 1.1.3 compiled to show that a resource can own
+its policy and dependencies across asynchronous middleware. That spike added
+its dependencies with caret requirements and recorded a one-off licence,
+minimum-compiler, and feature review in
+`docs/resource-policy-ownership-spike.md` under "Dependency review". The spike
+ledger deliberately freezes that review as historical evidence and states:
+"task 1.2.1 still owns the maintained dependency and feature baseline".
+
+A caret requirement is Cargo's default version requirement: `bytes = "1.12.1"`
+(equivalently `^1.12.1`) accepts any SemVer-compatible release at or above
+1.12.1 and below 2.0.0. The lowest version a caret requirement admits is its
+floor. A floor is honest when the code still compiles against exactly that
+version.
+
+Roadmap task 1.2.1 asks whether a contributor can build and verify the selected
+contract through repository entrypoints, so that feature work can rely on the
+baseline. Its success criterion is: "compatible caret requirements and licence
+review are recorded; `make check-fmt`, `make lint`, and `make test` pass on the
+supported baseline."
+
+Today nothing re-checks the frozen review. A contributor can add a dependency,
+widen its features, or write a non-caret requirement without any test failing;
+Dependabot updates the lockfile daily without a licence check on its pull
+requests; nothing proves that a floor such as `proptest = "1.9.0"` (resolved to
+1.11.0 in `Cargo.lock`) still compiles; and the term "supported baseline" is
+defined nowhere in the repository.
+
+After this change a contributor can observe four things:
+
+1. Every direct dependency in `Cargo.toml` carries a short record beside it in
+   `[package.metadata.dependency-baseline]`: why it is needed, which repository
+   paths use it, and why any non-default features are set. The
+   `tests/dependency_baseline.rs` contract fails, naming the crate and the
+   broken rule, when a dependency lacks a record, a record names no dependency,
+   a requirement is not a full caret version, a declaration uses an unreviewed
+   form (`optional`, `git`, `path`, a platform-specific table, `[patch]`), or
+   the crate gains a Cargo feature without the feature-matrix work required by
+   design §11.
+2. `make deny` checks the licence of every resolved package, for every
+   platform and including development dependencies, against the allow-list in
+   `deny.toml`. It rejects sources outside crates.io and wildcard requirements,
+   and runs on every pull request, Dependabot's included.
+3. `make check-dependency-floors` resolves each direct dependency at exactly
+   its floor in a scratch copy of the working tree, fails if any floor is
+   silently lifted, and type-checks all targets there.
+4. `docs/dependency-baseline.md` defines the supported baseline and records a
+   dated licence review and the floor evidence; ADR 008 records the policy; and
+   `make check-fmt`, `make lint`, and `make test` pass on that baseline.
+
+Existing behaviour is preserved: no public Rust API changes, the spike module
+keeps its surface, and no runtime dependency is added, removed, or re-featured.
+Development-only default features may be narrowed where the gates prove them
+unused.
+
+## Constraints
+
+- Implementation begins only after the user explicitly approves this plan.
+- No file under `src/` changes. `peregrine_web::spike` and
+  `peregrine_web::greet` keep their signatures.
+- No runtime (`[dependencies]`) addition, removal, requirement change, or
+  feature change. A runtime floor found dishonest in `EP-M3` is an escalation,
+  not an automatic raise.
+- Two new direct dependencies are authorized, both development dependencies:
+  - `semver = "1.0.28"` (licence `MIT OR Apache-2.0`). It is already resolved
+    transitively through `rstest-bdd-macros`, so it adds no package to
+    `Cargo.lock`.
+  - `insta = { version = "1.49.0", default-features = false }` (licence
+    `Apache-2.0`), for the one snapshot in D11. The declaration is identical
+    to the one PR #55 (roadmap 1.3.1) uses. If PR #55 has merged first, the
+    declaration is already on `main` and this task only extends its record
+    (see "Coordination with 1.3.1").
+
+  Any other new crate requires escalation.
+- `serde-saphyr` is part of the base, not a change by this task: the
+  prerequisite pull request replaced `serde_yaml` with it (D13). This task
+  records it and does not change its declaration.
+- The only authorized new host tool is `cargo-deny` 0.20.2 (licence
+  `MIT OR Apache-2.0`, published 2026-07-09, `rust-version` 1.88.0), with its
+  version recorded once in `tools/cargo-deny/VERSION`. It is already installed
+  on the development host.
+- The crate must not gain a `[features]` table, a `build.rs`, a
+  `[build-dependencies]` table, or a `rust-version` key in this task (decisions
+  D2 and D7). The `publish = false` key that `main` added in #87 (RT-025)
+  stays. The contract test reads only the dependency tables, `[features]`,
+  `[patch]`, `[replace]`, `[target]`, and
+  `[package.metadata.dependency-baseline]`, so it tolerates `publish` and every
+  other package key.
+- `make lint` keeps its current shape: the `yamllint` and `actionlint`
+  prerequisites, then `lint-clippy` and `lint-whitaker` through recursive Make.
+  `make all` keeps its current composition. Both are pinned by
+  `tests/make_cargo_routes.rs`, `tests/make_gate_order.rs`, and
+  `tests/build_standard_contract.rs`. Every new or changed YAML file must pass
+  `yamllint` (`.yamllint.yml`) and `actionlint` (`.github/actionlint.yaml`)
+  inside `make lint`.
+- `EP-M4` narrowing must keep what PR #55 (roadmap 1.3.1) relies on: `proptest`
+  `std` (regex string strategies, the OS random source, and
+  `TestRunner::new_with_rng`, `TestRng::deterministic_rng`, and
+  `RngAlgorithm::ChaCha`, all present at the 1.9.0 floor); `tokio` `rt`,
+  `rt-multi-thread`, `macros`, and `time`; `rstest-bdd` and `rstest-bdd-macros`
+  `scenario`, `given`, `when`, `then`, and `Background:`; and `cap-std`
+  `fs_utf8`. Dropping `proptest`'s `fork`, `timeout`, and `bit-set` and
+  `rstest-bdd`'s `diagnostics` stays permitted.
+- ADR numbering: this task writes ADR 008 only. ADR 009 belongs to roadmap
+  1.3.1 and is never taken here.
+- Advisory auditing remains with `make audit` (`cargo audit`) and keeps its
+  Dependabot exemption. `deny.toml` must not enable the advisories check.
+- Historical records stay untouched: the "Dependency review" section of
+  `docs/resource-policy-ownership-spike.md` and every completed ExecPlan.
+- Repository rules from `AGENTS.md` apply: no code file over 400 lines; each
+  module opens with a `//!` comment; every `assert!`-family call has a message;
+  `expect` only in tests; no `unwrap`; lint suppressions only as a last resort,
+  written as item-scoped `#[expect(lint, reason = "...")]` and never as a
+  blanket `allow`; en-GB-oxendict spelling; Markdown wrapped at 80 columns and
+  code blocks at 120.
+- Cognitive complexity is gated by Whitaker's
+  `macro_aware_cognitive_complexity` at 9 (`dylint.toml`), not by Clippy;
+  `clippy.toml` still limits functions to 70 lines, four arguments, and nesting
+  depth 4.
+- A test that starts a child Cargo needs a `--frozen` warm-up setup script in
+  `.config/nextest.toml` (Concordat NC-010). The tests planned here start none,
+  so they need no script.
+- Tests read repository files relative to `env!("CARGO_MANIFEST_DIR")` and
+  never call `std::env::var` (disallowed in `clippy.toml`).
+- Rust builds go through the host's compile admission (`RUSTC_WRAPPER`); never
+  bypass it and never create an isolated Cargo cache.
+- Scratch build trees live under the worktree's `target/` directory, never
+  under `/tmp`. Logs go to `/tmp`.
+
+If satisfying the objective requires violating a constraint, stop, record the
+conflict in `Decision log`, and escalate.
+
+## Tolerances (exception triggers)
+
+Comparison base: the tip of the prerequisite branch
+`replace-serde-yaml-with-serde-saphyr` while this branch is stacked on it, and
+the merge base with `origin/main` once the prerequisite has merged (substitute
+the base in the command below). Count with:
+
+```sh
+git diff --numstat "$(git merge-base HEAD origin/main)" -- . \
+  ':(exclude)docs/execplans/**'
+```
+
+Every size count excludes ExecPlan files, including this one. Limits measure
+net lines (additions minus deletions), are enforced per category, and spare
+capacity in one category never offsets another.
+
+Classification is by whole file:
+
+- Code: `tests/**`, `scripts/**`, and `Makefile`.
+- Configuration: `Cargo.toml`, `Cargo.lock`, `deny.toml`, `tools/**`,
+  `.config/**`, `.github/**`, `typos.local.toml`, and `typos.toml` (generated by
+  `make spelling`; counted, not excluded).
+- Documentation: `docs/**/*.md` except ExecPlans, plus `AGENTS.md` and
+  `README.md`.
+
+Budget survey. The comparable plans,
+`docs/execplans/1-1-3-compile-resource-policy-and-async-ownership-spike.md` and
+`docs/execplans/1-1-resolve-decisions-to-mitigate-api-rework.md`, set no
+numeric budgets and raised none; their only size pressure was the 400-line file
+rule, met by splitting files. There is no history of repeated increases. The
+estimates come from the planned artefacts and the contract tests the expert
+review found affected:
+
+- Code, about 870 lines: the contract test binary and its three support files
+  (about 450 including the rstest tables, the property, and the BDD bindings),
+  the feature file (about 40), updates to six existing workflow and Make
+  contract files (about 160), the `deny` and floors Make recipes (about 30),
+  and the floors script (about 120). The limit allows about 25% contingency.
+- Configuration, about 240 lines: metadata records for 26 dependencies,
+  including `insta` (about 135), `deny.toml` (about 55), the floors workflow
+  (about 45), CI additions (about 10), and the version file.
+- Documentation, about 520 lines: the baseline record (about 230), ADR 008
+  (about 110), and updates to seven live documents (about 180).
+
+Limits:
+
+- Files: stop and escalate if more than 40 non-ExecPlan files change (about
+  32 are planned).
+- Code: stop and escalate above 1,100 net lines.
+- Configuration: stop and escalate above 300 net lines.
+- Documentation: stop and escalate above 650 net lines.
+- Interface: any change under `src/` requires escalation.
+- Dependencies: any direct dependency beyond `semver` and `insta` (both
+  dev), or any runtime dependency change, requires escalation.
+- Snapshots: more than one snapshot file, or a snapshot that changes after an
+  unrelated edit, requires escalation (D11).
+- Floors: if more than three development floors must be raised, or any runtime
+  floor, stop and escalate; that many dishonest floors calls for a wider review.
+- Licences: if a resolved package needs a licence outside the pre-approved
+  set in decision D4, stop and escalate rather than widening the set.
+- Architecture: if `cargo deny` cannot run offline once dependencies are
+  fetched, or if `make lint` or `make all` would have to change shape, stop and
+  escalate.
+- Iterations: if a gate still fails after three fix attempts for the same
+  cause, stop and escalate.
+- Time: if a milestone takes more than four hours of active work, stop and
+  escalate.
+- Ambiguity: if a decision below is contested during implementation, stop and
+  present the options.
+
+## Risks
+
+- R1: A caret floor may be dishonest because code uses an API added after the
+  floor. Severity: medium. Likelihood: medium. Mitigation: `EP-M3` raises a
+  development floor only to the lowest passing version and records each raise;
+  a runtime floor escalates.
+- R2: The floors check depends on the live crates.io index, because
+  `-Zdirect-minimal-versions` resolves transitive dependencies at their newest
+  releases. A new upstream release or a yanked floor can fail it without a
+  repository change. Severity: medium. Likelihood: medium over months.
+  Mitigation: the script prints the generated lockfile's direct versions and
+  the package that forced any lift; the floors workflow is not a required check;
+  `docs/developers-guide.md` names the maintainer (`leynos`) as triage owner
+  and gives the runbook.
+- R3: closed. `serde_yaml` 0.9.34 was published as `+deprecated`; the
+  prerequisite pull request replaced it with `serde-saphyr` 3.0.0 (D13).
+  Residual risk: this plan is stacked on that pull request, so a change
+  requested there can move the base. Severity: low. Likelihood: low. Mitigation:
+  `EP-M0` re-reads the merged `Cargo.toml` and `Cargo.lock` before any record
+  or count is written.
+- R4: Adding CI steps and Make goals breaks closed-world contract tests that
+  allow only known steps and goals. Affected owners at `424eddc`:
+  - `tests/support/act_workflow_policy.rs`: `known_step` pins each step's
+    script, `if:`, and `env`, and `PROVISIONING_ORDER` lists 15 dependent steps
+    in order.
+  - `tests/support/act_workflow_contract.rs`: every hosted step must be known,
+    the checkout comes first, and no step continues on error. Since #78 it no
+    longer pins an exact step count.
+  - `tests/support/act_workflow_route_tests.rs`: mutation tests over the
+    hosted route.
+  - `tests/support/act_workflow_command.rs`: the step-to-target map.
+  - `tests/support/act_workflow_smoke.rs`: the allowed `make:` and `binstall`
+    commands.
+  - `tests/support/build_tool_workflows.rs`: known Make goals across all
+    workflows.
+  - `tests/make_cargo_routes.rs`: the Cargo subcommands per target.
+
+  The new workflow file must also pass `yamllint` and `actionlint`, which
+  `make lint` runs first. Severity: medium. Likelihood: certain. Mitigation:
+  `EP-M2` and `EP-M3` update each owner in the same commit as the workflow or
+  Makefile change, and run them in the red step.
+- R5: Narrowing a development dependency's default features could break an
+  invocation such as doctests. Severity: low. Likelihood: low. Mitigation: keep
+  each narrowing only after `make lint` and `make test` pass; revert otherwise.
+- R6: A transitive licence outside the allow-list could block a grouped
+  Dependabot pull request and the security fixes inside it. Severity: medium.
+  Likelihood: low with the pre-approved set in D4. Mitigation: the runbook in
+  `docs/developers-guide.md`: amend `deny.toml` on `main` through review, then
+  comment `@dependabot rebase`, rather than editing the Dependabot branch.
+- R7: Tool drift: a nightly bump changes `cargo metadata` output, or a crate
+  adopts an SPDX identifier the pinned `cargo-deny` does not know. Severity:
+  medium. Likelihood: low. Mitigation: one version source
+  (`tools/cargo-deny/VERSION`), a local-version check in `make deny`, and an
+  ADR 008 rule that bumping the tool is its own reviewed change.
+- R8: The RustSec database cannot be fetched on the development host (the
+  planning probe failed in a credential helper), so advisory evidence comes
+  from CI. Severity: low. Likelihood: certain on this host. Mitigation:
+  advisories stay with `make audit` in CI (D3).
+- R9: PR #55 (roadmap 1.3.1) touches the same manifest, so merge order changes
+  what this task records. Either may merge first. Severity: medium. Likelihood:
+  certain that one order applies. Mitigation: `EP-M0` merges `main` and records
+  which order applies; D16 defines the work for each order. Merge conflicts in
+  `Cargo.toml` are resolved by keeping both sides' declarations. For
+  `Cargo.lock`, take `main`'s version and run `cargo update --workspace`, which
+  re-resolves only the root package; then `git diff Cargo.lock` must show
+  changes only in the root package's dependency list and in packages the merged
+  declarations newly need.
+
+## Progress
+
+- [x] (2026-11-14 11:20Z) Branch renamed; Lody session titled.
+- [x] (2026-11-14 11:30Z) Wyvern reconnaissance of manifests, gates, CI,
+  design documents, and historical plans.
+- [x] (2026-11-14 11:45Z) Planning probes: `cargo-deny` scratch configuration,
+  direct-minimal-versions resolution, advisory fetch, base `make check-fmt`.
+- [x] (2026-11-14 12:10Z) Initial draft written and committed.
+- [x] (2026-11-14 13:05Z) Community-of-experts review (structure and
+  contracts; failure modes and cost; alternatives and viability) applied; see
+  revision note.
+- [x] (2026-12-03) Merged `main` (`424eddc`) into the branch; applied the
+  coordination note from the 1.3.1 planning session (PR #55); re-verified the
+  changed gates, CI route, and contract owners.
+- [x] (2026-12-11) Q-YAML answered: `serde_yaml` replaced by `serde-saphyr`
+  3.0.0 in a prerequisite pull request (branch
+  `replace-serde-yaml-with-serde-saphyr`, from `main` at `b658af5`), with
+  `make check-fmt`, `make lint`, and `make test` passing (358 tests). This
+  branch was rebased onto it, without the earlier merge commit, to form a stack.
+- [x] (2026-12-11) Q-INSTA answered: the contract test gains one `insta`
+  snapshot (D11); plan revised.
+- [ ] Plan approved by the user.
+- [ ] `EP-M0` Merge order with PR #55 determined; baseline gates recorded on
+  the unchanged base.
+- [ ] `EP-M1` Manifest contract and in-manifest register.
+- [ ] `EP-M2` Licence, source, and ban gate.
+- [ ] `EP-M3` Caret-floor compatibility check.
+- [ ] `EP-M4` Development-dependency feature narrowing.
+- [ ] `EP-M5` Documentation closure and roadmap update.
+
+## Surprises & discoveries
+
+- Observation: the spike's dependency review exists but is frozen by design.
+  Evidence: `docs/resource-policy-ownership-spike.md` "Dependency review",
+  closing paragraph. Impact: this task writes a new, living record.
+- Observation: `docs/developers-guide.md` "The experimental spike module"
+  lists the spike's development dependencies but omits `camino`, `cap-std`,
+  `mockable`, `serde`, the YAML parser, and `toml`, which serve the contract
+  tests. Impact: `EP-M5` replaces that list with a pointer to the register.
+- Observation: the RustSec database at
+  `~/.cargo/advisory-dbs/advisory-db-3157b0e258782691` was last updated
+  2026-10-14 and cannot be refreshed on this host. Evidence:
+  `/tmp/deny-advisories-peregrine-web-1-2-1.out`. Impact: supports D3.
+- Observation: `--lockfile-path` is not available on the pinned Cargo
+  (`cargo 1.101.0-nightly (3c747ea3e 2026-11-03)`). Impact: the floors check
+  works on a scratch copy (D8).
+- Observation: the duplicate `toml` 0.5.11 and `thiserror` 1.0.69 enter through
+  `rstest-bdd` (via `i18n-embed`), and `foldhash` (the only `Zlib` package)
+  enters only through `rstest-bdd`'s `hashbrown`. Evidence: `cargo tree -i`.
+  Impact: duplicates warn rather than deny (D4); `Zlib` is a development-only
+  licence, which makes it the right negative control for `include-dev`.
+- Observation: a host-only `cargo fetch` caches 205 of the 226 packages; the 21
+  others (`windows-sys`, `windows_*`, `r-efi`, `wasi`, and similar) are
+  platform-specific, and `cargo deny` reads metadata for all platforms.
+  Evidence: `cargo metadata --filter-platform x86_64-unknown-linux-gnu` versus
+  unfiltered (expert review). Impact: `make deny` fetches every platform first
+  (D3).
+- Observation: `semver` parses `"^1.*"` as a caret comparator with no minor
+  version, and accepts `"1"`, `"0.1"`, and `"1.2.3-alpha"` as caret. Evidence:
+  `semver-1.0.28/src/parse.rs`, `comparator` (expert review). Impact:
+  `INV-CARET` also requires explicit minor and patch numbers and no pre-release
+  (D5).
+- Observation: the only Dependabot merge in this repository (`bb12b23`, the
+  `cap-std` 3 to 4 bump) edited both `Cargo.toml` and `Cargo.lock`; the draft's
+  claim that Dependabot moves only the lockfile was unverified. Impact: the
+  floors rationale now rests on code adopting newer APIs, which happens
+  whatever Dependabot's strategy.
+- Observation: an earlier repository memory recorded `make check-fmt` failing
+  on `main`; at `0155d04` it passes ("33 files left unchanged"). Impact: no
+  pre-existing formatting failure needs separating from regressions.
+- Observation: `main` moved from `0155d04` to `424eddc` while the plan awaited
+  approval. The changes relevant here are:
+  - `Cargo.toml` gained `publish = false` (#87, RT-025).
+  - Development builds now use LLVM; `.cargo/config.toml` comments out the
+    Cranelift default (#57).
+  - `make lint` runs `yamllint` and `actionlint` first, and CI gained an
+    "Install the YAML lint tools" step (#78).
+  - CI cancels superseded pull-request runs through a `concurrency` group
+    (#75).
+  - The hosted-route contract stopped pinning an exact step count and instead
+    requires known steps plus a 15-step `PROVISIONING_ORDER`.
+  - `.config/nextest.toml` warms nested builds with `--frozen` setup scripts
+    (#70, NC-010).
+  - Whitaker's `macro_aware_cognitive_complexity` replaced Clippy's
+    `cognitive_complexity` (#72).
+  - `AGENTS.md` now requires item-scoped `#[expect(lint, reason = "...")]`
+    (#58).
+
+  No dependency declaration or `Cargo.lock` entry changed. Evidence:
+  `git diff --stat 0155d04 424eddc`. Impact: the constraints, R4, D2, D3, D8,
+  `EP-M2`, and `EP-M3` were updated; Q-PUBLISH is answered.
+- Observation: `serde-saphyr` 3.0.0 has no dynamic value type. Evidence: the
+  prerequisite pull request, where the workflow and Make contract tests now
+  deserialize YAML into `serde_json::Value`. Impact: `serde_json` is no longer
+  used by `tests/resource_policy_example_executable.rs` alone, so its `used-by`
+  list must be re-derived in `EP-M1`.
+- Observation: `serde-saphyr` words a duplicate mapping key as "duplicate
+  mapping key: NAME", where `serde_yaml` said "duplicate entry". Duplicate keys
+  are still rejected with the parser's error type. Evidence:
+  `tests/support/act_workflow_contract_tests.rs`. Impact: none for this task.
+- Observation: the replacement changed the resolved graph. `serde_yaml`,
+  `unsafe-libyaml`, and `ryu` left; `serde-saphyr`, `granit-parser`,
+  `annotate-snippets`, `anstyle`, `arraydeque`, `base64`, `core_detect`,
+  `encoding_rs`, `encoding_rs_io`, `multiversion_no_op`, `nohash-hasher`, and
+  `simdutf8` arrived. `Cargo.lock` now holds 234 non-root packages.
+  `encoding_rs` is licensed `(Apache-2.0 OR MIT) AND BSD-3-Clause`. Evidence:
+  `git diff b658af5 -- Cargo.lock` on the prerequisite branch. Impact: D4's
+  allow-list already contains `BSD-3-Clause`; the planning probes that counted
+  packages and fetched platforms predate this change, so `EP-M2` re-derives
+  them. `main` also moved from `424eddc` to `b658af5` (#89 and #90, vendored
+  `uv_gate` and nested-build warm-ups outside nextest's kill timers); `EP-M0`
+  re-checks the R4 owners against it.
+
+## Decision log
+
+- D1. Decision: scope 1.2.1 as converting the spike's frozen review into a
+  maintained baseline: a policy (ADR 008), a register kept in the manifest, a
+  dated baseline record, three mechanical guards (manifest contract,
+  `cargo-deny` gate, floors check), and narrowing of unused development
+  features. Framework dependency selection (`matchit`, `tracing`, `metrics`,
+  runtime `serde`) stays with the slices that need them. Rationale: a review
+  nothing re-checks stops being true at the next dependency change; the
+  rejected alternative, re-recording the tables once, would meet the letter of
+  "recorded" but not "reproducible" (roadmap goal G4: "reproducible checks").
+  Date/Author: 2026-11-14, planning agent.
+- D2. Decision: the supported baseline is the toolchain pinned in
+  `rust-toolchain.toml` (`nightly-2026-11-06`, rustc 1.101.0-nightly
+  `249c1e4e3`) on the `x86_64-unknown-linux-gnu` host configured in
+  `.cargo/config.toml`, with the committed `Cargo.lock`, building all targets
+  with all features. Do not declare `rust-version`. Rationale: terms of
+  reference Q5 and ADR 007 leave the compiler floor open;
+  `rust-version = "1.101"` would invite an untested stable 1.101 that cannot
+  honour `.cargo/config.toml`'s unstable keys. This definition is a statement
+  of what the gates verify, not a support commitment. Since #57 the development
+  profile uses the LLVM backend (the Cranelift default is commented out in
+  `.cargo/config.toml`). The baseline record states the backend the gates
+  actually used, read from that file at `EP-M5`, rather than restating it here.
+  Date/Author: 2026-11-14, planning agent; updated 2026-12-03 after merging
+  `main`.
+- D3. Decision: add a separate `make deny` target that fetches every platform's
+  packages (`$(CARGO) fetch --locked`, no `--target`), checks the local
+  `cargo-deny` version against `tools/cargo-deny/VERSION`, and runs
+  `$(CARGO) deny --offline --locked check licenses bans sources`. CI runs it in
+  `build-test` with no Dependabot exemption, after "Audit dependencies" and
+  before "Install the YAML lint tools" and "Lint". Both new steps, "Install
+  cargo-deny" and "Check dependency licences and sources", join
+  `PROVISIONING_ORDER` in that position. Advisories stay with `make audit`.
+  Rationale: the licence result depends only on the lockfile, so it cannot
+  deadlock Dependabot, and Dependabot pull requests are where new transitive
+  packages arrive. Folding it into `make lint` or `make all` would change
+  contracts pinned by three test files and require `cargo-deny` for every lint
+  run although it compiles nothing. Rejected alternatives: `cargo-deny`
+  advisories (duplicates `cargo audit`, needs network) and a handwritten SPDX
+  evaluator in `make test` (re-implements a maintained tool). Date/Author:
+  2026-11-14, planning agent; revised after expert review.
+- D4. Decision: `deny.toml` pre-approves a documented set of permissive,
+  ISC-compatible licences: `0BSD`, `Apache-2.0`,
+  `Apache-2.0 WITH LLVM-exception`, `BSD-2-Clause`, `BSD-3-Clause`, `BSL-1.0`,
+  `CC0-1.0`, `ISC`, `MIT`, `MIT-0`, `Unicode-3.0`, `Unicode-DFS-2016`, and
+  `Zlib`. Copyleft (GPL, LGPL, AGPL, MPL, EUPL), non-OSI, and unknown licences
+  stay denied. It sets `include-dev = true`, `confidence-threshold = 0.93`,
+  `unused-allowed-license = "allow"`, no `[graph] targets` restriction (every
+  platform is reviewed), unknown registries and Git sources denied,
+  `wildcards = "deny"`, and `multiple-versions = "warn"`. No `mockable`
+  clarification is added: `cargo-deny` identifies its `LICENSE` file as MIT
+  (planning probe), and the detection confidence is recorded in the licence
+  review instead. Rationale: the expert review showed an exactly-observed
+  allow-list would fail grouped Dependabot pull requests on routine transitive
+  changes; a pre-approved permissive set keeps the reviewable boundary
+  (copyleft and unknown licences) while the dated licence review records what
+  is actually present. Date/Author: 2026-11-14, planning agent; revised after
+  expert review.
+- D5. Decision: classify requirements with `semver::VersionReq::parse`,
+  accepting only exactly one comparator with operator `Op::Caret`, explicit
+  minor and patch numbers, and an empty pre-release. Classification is a
+  separate function from manifest extraction, so each diagnostic names one
+  rule. Rationale: Cargo parses requirements with the same crate, so the check
+  shares Cargo's grammar; the extra field checks close the `"^1.*"`, `"1"`, and
+  pre-release gaps found in review, and match `AGENTS.md`'s
+  `some-crate = "1.2.3"` form, which every current requirement already uses.
+  Date/Author: 2026-11-14, planning agent; revised after expert review.
+- D6. Decision: keep the register in the manifest, as
+  `[package.metadata.dependency-baseline.<table>.<crate>]` records with
+  `purpose`, `used-by`, and, where the declaration sets `features` or
+  `default-features = false`, `feature-rationale`. The contract test checks a
+  one-to-one match between declarations and records by (table, crate), that
+  `used-by` paths exist, and that `feature-rationale` is present exactly when
+  features are customized. It does not check version numbers or licences.
+  Rationale: this was the review panel's strongest alternative to a Markdown
+  table parsed by a test. It puts the justification in the same diff as the
+  declaration, Cargo ignores `package.metadata`, Dependabot edits only version
+  strings, and no Markdown formatting can break a Rust test. Each fact has one
+  primary mechanical owner (floors: the floors check; licences and sources:
+  `cargo-deny`; records and requirement form: the contract test); wildcard and
+  non-registry sources are deliberately checked by both `cargo-deny` and the
+  contract test as defence in depth. Date/Author: 2026-11-14, planning agent;
+  revised after expert review.
+- D7. Decision: the baseline declares no Cargo features. The contract test
+  fails on a `[features]` table or an `optional = true` declaration (which
+  creates an implicit feature), citing design §11's matrix rule. The spike
+  stays ungated. Rationale: every runtime dependency serves only the spike,
+  which is the library's only content; gating it would create a
+  minimal/each/all build matrix with no consumer. Roadmap 2.2.3 decides the
+  spike's future. Date/Author: 2026-11-14, planning agent.
+- D8. Decision: implement the floors check as
+  `scripts/check-dependency-floors.sh`, called by
+  `make check-dependency-floors`. It copies the working tree's tracked and
+  untracked-but-not-ignored files (`git ls-files -co --exclude-standard`),
+  excluding `.cargo/`, into a fresh `target/dependency-floors/tree/`, so that
+  only the worktree's own Cargo configuration applies; runs
+  `cargo generate-lockfile -Zdirect-minimal-versions` without `--offline`;
+  fails unless every direct dependency resolves to exactly its floor, naming
+  the package that forced any lift (`cargo tree -i`); then runs
+  `cargo check --all-targets --all-features --locked` with
+  `CARGO_TARGET_DIR=target/dependency-floors/build`, which survives between
+  runs. CI runs it from `.github/workflows/dependency-floors.yml` on pull
+  requests touching `src/**`, `tests/**`, `examples/**`, `Cargo.toml`,
+  `rust-toolchain.toml`, `.cargo/**`, the script, or the workflow (not
+  `Cargo.lock`, which the check discards), weekly, and on dispatch. Its
+  `concurrency` group copies `ci.yml`'s group key and pull-request-only
+  cancellation (the exact form is in `EP-M3`). It must pass `yamllint` and
+  `actionlint`, and it is never a required check. Rationale: `--lockfile-path`
+  is unavailable and rewriting the real lockfile would be destructive; copying
+  the working tree lets a floor raise be re-checked before it is committed; the
+  floor-equality assertion makes the check fail rather than pass vacuously when
+  a transitive requirement or a yank lifts a floor; `-Zdirect-minimal-versions`
+  rather than `-Zminimal-versions` because the Cargo book warns that transitive
+  floors are often undeclared; type-checking suffices because a dishonest floor
+  shows up as a missing item or signature mismatch. Path filters exclude the
+  lockfile so routine Dependabot lockfile updates do not spend 5–10
+  runner-minutes re-testing unchanged inputs. Date/Author: 2026-11-14, planning
+  agent; revised after expert review.
+- D9. Decision: narrow development dependencies' default features where
+  unused, starting with `proptest` (defaults `std`, `fork`, `timeout`,
+  `bit-set`; the repository uses only `ProptestConfig { cases, .. }`) and then
+  `rstest-bdd` (default `diagnostics`; check `docs/rstest-bdd-users-guide.md`
+  for what it provides before removing it). Keep each change only if the gates
+  pass. Never remove a feature on the keep-list in `Constraints`, which PR #55
+  (roadmap 1.3.1) relies on: `proptest` narrows to
+  `default-features = false, features = ["std"]` at most. Runtime defaults
+  (`std` for `bytes`, `http`, `thiserror`) stay, since the crate is a `std`
+  library. Date/Author: 2026-11-14, planning agent; keep-list added 2026-12-03
+  from the 1.3.1 coordination note.
+- D10. Decision: no Verus proof and no Kani harness in this task. See
+  "Formal verification decision". Date/Author: 2026-11-14, planning agent.
+- D11. Decision: the contract test has exactly one `insta` snapshot, of the
+  combined diagnostic report for one fixture manifest that breaks every rule
+  once. The user answered Q-INSTA with "use a snapshot if it is appropriate per
+  the guidance", and it is appropriate here: the report is diagnostic output
+  with one variant per rule (unrecorded declaration, orphan record, non-caret
+  requirement, unreviewed form, missing or superfluous `feature-rationale`,
+  missing `used-by` path, optional dependency), which is the multivariant case
+  `AGENTS.md` names. The snapshot fixes how the variants read together and in
+  what order; it does not replace the semantic assertions. Conditions:
+  - The input is an inline fixture manifest, never the real `Cargo.toml`, so
+    the snapshot does not change when a dependency is added or bumped.
+  - The report is sorted by table, then crate, then rule, and contains no
+    absolute path, version resolved from the registry, or timestamp, so there
+    is nothing to normalize.
+  - Every rule in the snapshot also has a `googletest` assertion naming the
+    crate and the rule, so a business-rule regression fails a semantic test
+    and not only the snapshot.
+  - Nothing else is snapshotted. The requirement tables, the property, and the
+    real-manifest checks have a single expected value each, so they use plain
+    assertions.
+
+  `insta` is admitted here with PR #55's exact declaration (D16). Date/Author:
+  2026-11-14, planning agent; reworded after expert review; scoped to 1.2.1's
+  tests on 2026-12-03; reversed on 2026-12-11 by the user's Q-INSTA answer.
+- D12. Decision: ADR 008, "Maintain the dependency and licence baseline", with
+  status "Accepted as the repository's dependency-admission policy. It does not
+  answer terms of reference Q5 or make a support commitment.", following ADR
+  006's scoped wording; the deciding authority is `leynos`, the owner named in
+  terms of reference Q6. The ADR records the policy (caret requirements, honest
+  floors, licence allow-list and its boundary, in-manifest register,
+  supported-baseline definition, tool-bump rule, and a non-registry source
+  exception route); mechanics (script, target names, runbooks) live in
+  `docs/developers-guide.md`. The number 008 is fixed by agreement with the
+  1.3.1 plan (PR #55), whose ADR is 009; this task never takes 009.
+  Date/Author: 2026-11-14, planning agent; revised after expert review.
+- D13. Decision: `serde_yaml` is replaced by `serde-saphyr` in a prerequisite
+  pull request stacked under this one, so the baseline never records a
+  deprecated crate. The declaration is:
+
+  ```toml
+  serde-saphyr = { version = "3.0.0", default-features = false, features = ["deserialize", "serialize"] }
+  ```
+
+  Rationale: the user answered Q-YAML with "use `serde-saphyr`; replace it now,
+  as a prerequisite". Keeping the replacement in its own pull request keeps
+  this task's diff to the baseline itself. The register entry for
+  `serde-saphyr` carries a `feature-rationale` (defaults are off; `deserialize`
+  parses workflows, `serialize` writes the derived smoke workflow in
+  `tests/support/act_workflow_smoke.rs`). Date/Author: 2026-11-14, planning
+  agent; reversed on 2026-12-11 by the user's Q-YAML answer.
+- D14. Decision: put the contract in one test binary,
+  `tests/dependency_baseline.rs`, whose support files are child modules loaded
+  with `#[path]`, and bind the BDD scenarios in the same binary. Rationale: the
+  repository's pattern (`tests/make_cargo_routes.rs`,
+  `tests/support/make_fetch_contract_tests.rs`) avoids `dead_code` and
+  `unused_imports` warnings that shared support modules raise across several
+  binaries. If a suppression is still unavoidable, it is an item-scoped
+  `#[expect(lint, reason = "...")]`, never a module or crate `allow`
+  (`AGENTS.md`, #58). Date/Author: 2026-11-14, planning agent; added after
+  expert review.
+- D15. Decision: pin the new CI steps and goals in the existing closed-world
+  contract owners listed in R4, rather than adding a separate workflow test;
+  floors-workflow assertions check shape (steps and the Make goal), never
+  action revisions. Rationale: one owner per contract fact; action pins are
+  owned by Dependabot (`docs/developers-guide.md` "Workflow pins and
+  Dependabot"). Date/Author: 2026-11-14, planning agent; added after expert
+  review.
+- D16. Decision: make the work independent of merge order with PR #55 (roadmap
+  1.3.1), matching that plan's section "Coordination with 1.2.1 (PR #56)". Both
+  tasks now use `insta` (D11), with the same declaration,
+  `insta = { version = "1.49.0", default-features = false }`. Whichever merges
+  first adds the declaration; the second leaves it untouched. `main` must end
+  with this record once both have merged:
+
+  ```toml
+  [package.metadata.dependency-baseline.dev-dependencies.insta]
+  purpose = "snapshots of the dependency-baseline report and the E1 service-injection outcome table"
+  used-by = ["tests/dependency_baseline.rs", "tests/service_injection.rs"]
+  feature-rationale = "default colour-output feature unused; plain-text snapshots only"
+  ```
+
+  - If PR #55 merges first, `main` already carries the declaration. This task
+    writes the record above, and includes `insta` and `similar` (both
+    `Apache-2.0`) in the licence review and `insta` in the floors evidence.
+    Where the 1.3.1 ledger already holds these facts, this task copies them
+    rather than re-deriving them.
+  - If this task merges first, it adds the declaration and writes the record
+    with only its own use:
+    `purpose = "snapshot of the dependency-baseline report"` and
+    `used-by = ["tests/dependency_baseline.rs"]`, with the same
+    `feature-rationale`. 1.3.1 then extends `purpose` and `used-by` to the
+    record above, and adds nothing to the licence review or floors evidence
+    beyond confirming them.
+
+  The admission procedure in `docs/developers-guide.md` must still work for a
+  single development dependency: declare it, add its record, extend the licence
+  review, and pass `make deny` and `make check-dependency-floors` without
+  widening the allow-list or raising another floor. This task's own admission of
+  `insta` (or, if PR #55 merged first, of `semver`) is the worked proof of
+  that route.
+
+  Rationale: neither roadmap task requires the other, so the plans agree on one
+  declaration and one final record and keep both orders cheap. Date/Author:
+  2026-12-03, planning agent, from the 1.3.1 planning session's coordination
+  note; revised 2026-12-11 because this task now uses `insta` too, which
+  changes the agreed `purpose` and `used-by` strings. The 1.3.1 plan must
+  mirror this change.
+
+No question is open. Closed questions:
+
+- Q-YAML: answered 2026-12-11; see D13.
+- Q-INSTA: answered 2026-12-11; see D11.
+- Q-PUBLISH: `main` added `publish = false` in #87 (RT-025), so this task
+  records the key rather than deciding it.
+
+## Outcomes & retrospective
+
+Not yet started. Complete at each milestone and at the end, and reconcile
+discoveries with the artefacts in `Conformance basis` before setting the status
+to `COMPLETE`.
+
+## Context and orientation
+
+Inspected base revision: `424eddc` ("Mark the unpublished crate publish = false
+(RT-025) (#87)"). The original reconnaissance used `0155d04`; the dependency
+declarations and `Cargo.lock` are identical at both. Line numbers refer to
+`424eddc`; relocate symbols with `rg -n '<symbol>'`. Since 2026-12-11 the
+branch sits on the prerequisite branch `replace-serde-yaml-with-serde-saphyr`,
+which starts from `main` at `b658af5` and changes `Cargo.toml`, `Cargo.lock`,
+and 15 test files. Dependency facts below describe that stacked base; other
+statements tied to `424eddc` are re-checked in `EP-M0`.
+
+### The crate and its dependencies
+
+`Cargo.toml` declares one package, `peregrine-web` 0.1.0, edition 2024,
+`publish = false`, `license = "ISC"`, no `rust-version`, no `[features]`, no
+`build.rs`, and no workspace. `src/lib.rs` (18 lines) exports `pub mod spike`
+and `pub const fn greet()`. The spike lives in `src/spike/` (`mod.rs`,
+`body.rs`, `method.rs`, `request.rs`, `policy.rs`, `policy_enforcer.rs`,
+`resource.rs`, `invoke.rs`), with an example at
+`examples/resource_policy_spike.rs`.
+
+Runtime dependencies, all plain caret requirements and all used only by
+`src/spike/`: `async-trait = "0.1.92"`, `bytes = "1.12.1"`, `http = "1.5.0"`,
+`http-body = "1.1.0"`, `http-body-util = "0.1.5"`, `thiserror = "2.0.21"`.
+
+Development dependencies (18 today; 20 with `semver` and `insta`), all plain
+caret requirements:
+
+- Contract-test infrastructure: `camino`, `cap-std`
+  (`features = ["fs_utf8"]`), `mockable` (`default-features = false`, used only
+  by `tests/clippy_lint_contract.rs`), `rstest` (`default-features = false`),
+  `proptest`, `serde` (`features = ["derive"]`, used by
+  `tests/support/act_workflow_model.rs`), `serde-saphyr`
+  (`default-features = false`, `features = ["deserialize", "serialize"]`, 12
+  test files), and `toml`.
+- Spike witnesses: `googletest`, `pretty_assertions`, `hyper`
+  (`features = ["http1", "server"]`) and `hyper-util` (`features = ["tokio"]`)
+  in `tests/support/spike/network.rs` only, `serde_json` in
+  `tests/resource_policy_example_executable.rs` and, as the value type for
+  parsed YAML, in the workflow contract tests, `trybuild` in
+  `tests/ownership_contract.rs` only, `tokio` (seven features), `rstest-bdd`,
+  and `rstest-bdd-macros`. `rstest-bdd` has no direct `use`; the macros expand
+  to paths in it, so it stays.
+
+The twentieth development dependency,
+`insta = { version = "1.49.0", default-features = false }`, is added by this
+task or is already present if PR #55 (roadmap 1.3.1) merged first (decisions
+D11 and D16). It brings two new packages, `insta` and `similar` (both
+`Apache-2.0`), and reuses the locked `once_cell` and `tempfile`.
+
+`Cargo.lock` resolves 234 non-root packages. Versions above floors include
+`camino` 1.2.6, `proptest` 1.11.0, `serde` 1.0.229, and `toml` 1.1.6. Duplicate
+names (`getrandom`, `io-lifetimes`, `r-efi`, `syn`, `thiserror`,
+`thiserror-impl`, `toml`, `windows-sys`) are all transitive.
+
+### Gates and their contract tests
+
+`make check-fmt` runs `cargo fmt --all -- --check` and `mdtablefix --check`.
+`make lint` (`Makefile:143`) first runs its `yamllint` and `actionlint`
+prerequisites over every tracked YAML file and workflow, then recursively runs
+`lint-clippy` (`cargo doc --no-deps`, then `cargo clippy` with
+`CARGO_FLAGS ?= --all-targets --all-features`) and `lint-whitaker`. Whitaker
+enforces `macro_aware_cognitive_complexity` at 9 from `dylint.toml`; Clippy no
+longer gates cognitive complexity. The development profile builds with LLVM
+(#57). `make test` (`Makefile:101`) runs `check-build-tools`, the
+`check-nextest-version` gate (`Makefile:96`),
+`$(CARGO) fetch --locked --target "$${CARGO_BUILD_TARGET:-host-tuple}"`,
+`cargo nextest run`, and `cargo test --doc`. `make audit` runs `cargo audit`,
+honouring `CARGO_AUDIT_IGNORES`. `make markdownlint`, `make spelling`, and
+`make nixie` validate documentation. Every Make recipe calls Cargo through
+`$(CARGO)`; `tests/support/make_cargo_probe.rs` (`has_bare_cargo`) rejects bare
+`cargo`.
+
+The gates are themselves under test. Besides the R4 owners,
+`tests/make_gate_order.rs` checks ordering and failure propagation through a
+probe repository, `tests/build_toolchain_contract.rs` ties `tools/mold/VERSION`
+and `tools/mold/SHA256SUMS` to the installer, and `.config/nextest.toml`
+defines a `nested-cargo-builds` group (one thread) for tests that start a child
+Cargo. Since #70 it also enables `experimental = ["setup-scripts"]` and warms
+`ownership_contract` and `resource_policy_example_executable` with `--frozen`
+setup scripts before the timed tests (Concordat NC-010). A new test that starts
+a child Cargo would need the same treatment; the `dependency_baseline` binary
+starts none.
+
+CI (`.github/workflows/ci.yml`, job `build-test`, `ubuntu-latest`, 20 steps at
+`424eddc`) cancels superseded pull-request runs through a `concurrency` group,
+installs build tools, checks formatting, Markdown, and spelling, installs
+`cargo-nextest` and (except for Dependabot) `cargo-audit` with
+`env: RUSTFLAGS: ""`, installs Whitaker, runs `make audit` (except for
+Dependabot), installs the YAML lint tools, runs `make lint`, then coverage. The
+hosted-route contract does not pin the step count; it requires every step to be
+known to `known_step` and the 15 steps of `PROVISIONING_ORDER` to appear once
+each, in order. `audit.yml` runs `make audit` weekly. `dependabot.yml` updates
+`cargo`, `github-actions`, and `rust-toolchain` daily with grouped minor and
+patch updates.
+
+### Host tooling
+
+Installed on the development host: `cargo-deny` 0.20.2, `cargo-audit` 0.22.2,
+`cargo-about` 0.9.2, `cargo-nextest`. Not installed: `cargo-vet`,
+`cargo-machete`, `cargo-udeps`, Verus, Kani.
+
+### Planning probes (evidence, not implementation)
+
+A scratch `deny.toml` in `/tmp/peregrine-1-2-1-probe/` allowing `MIT`,
+`Apache-2.0`, `ISC`, `Unicode-3.0`, `Zlib`, `Apache-2.0 WITH LLVM-exception`,
+`BSD-3-Clause`, and `BSD-2-Clause`, with `include-dev = true`, gave on this
+host (whose cache already held every platform's packages):
+
+```plaintext
+$ cargo deny --offline --locked --config /tmp/peregrine-1-2-1-probe/deny.toml check licenses bans sources
+warning[no-license-field]: license expression was not specified in manifest for crate 'mockable = 3.0.0'
+warning[license-not-encountered]: license was not encountered   (BSD-3-Clause)
+bans ok, licenses ok, sources ok
+```
+
+A `git archive` copy under `target/` resolved with
+`cargo generate-lockfile -Zdirect-minimal-versions` to `camino` 1.2.0,
+`proptest` 1.9.0, `rstest` 0.27.0, `serde` 1.0.228, and `toml` 1.1.3 online;
+offline it picked `camino` 1.2.1, a cached version above the floor. Every other
+direct dependency stayed at its lockfile version. The copy was deleted; nothing
+was compiled.
+
+### Coordination with 1.3.1 (PR #55)
+
+Roadmap 1.3.1 (experiment E1, concrete versus erased service injection) is
+planned in
+`docs/execplans/1-3-1-compare-concrete-and-erased-service-injection.md` on
+branch `1-3-1-compare-concrete-and-erased-service-injection` (PR #55), whose
+section "Coordination with 1.2.1 (PR #56)" mirrors decision D16 here. Neither
+task requires the other, so either may merge first. The agreements are:
+
+- ADR 008 belongs to this task and ADR 009 to 1.3.1.
+- Both tasks use `insta` 1.49.0 with default features off: 1.3.1 for one
+  snapshot in `tests/service_injection.rs`, this task for one snapshot in
+  `tests/dependency_baseline.rs` (D11). Whichever merges first adds the
+  declaration. The register, the licence review, and the floors evidence are
+  written by this task in either order; D16 gives the record strings for each
+  order and the final record.
+- `serde_yaml` is gone before either task records anything: the prerequisite
+  pull request replaced it with `serde-saphyr` (D13). If PR #55 merges before
+  the prerequisite, any YAML parsing it adds must be migrated when the
+  prerequisite is rebased.
+- This task's `EP-M4` narrowing keeps the features 1.3.1 uses (see
+  `Constraints`).
+- 1.3.1 adds no `[features]` table, optional dependency, `build.rs`, runtime
+  dependency, or feature on an existing dependency, so it fits D7.
+
+At `EP-M0`, determine the order with
+`git log --oneline origin/main -- Cargo.toml` and `rg -n '^insta' Cargo.toml`
+after merging `main`, and record which branch of D16 applies in `Progress`.
+
+### Documentation to read
+
+- `docs/roadmap.md` §1.2 for the task and its successor 1.2.2 (Verus).
+- `docs/peregrine-design.md` §1.2, §2 (crate-extraction rule), §11 (evidence
+  and the feature-matrix rule), and §12 (the paragraph this task updates).
+- `docs/terms-of-reference.md` §8.1, §8.3, Q5, and Q6.
+- `docs/repository-layout.md`, which must list the new files.
+- `docs/resource-policy-ownership-spike.md` "Dependency review" (historical).
+- `docs/adrs/adr-0006-extension-interface-stabilization.md` (scoped
+  acceptance wording), `adr-0002-compiler-ownership-experiment.md`, and
+  `adr-0007-resource-policy-and-body-erasure-boundary.md` (open compiler floor).
+- `docs/developers-guide.md` "Local Workflow", "Tooling", "Security audit
+  ignores", "Workflow pins and Dependabot", "Fetching dependencies before
+  tests", "The experimental spike module", "Maintain the spike fixtures"
+  (module-scoped `dead_code` guidance), and "Toolchain updates".
+- `docs/documentation-style-guide.md` for the ADR template (status, date,
+  summary) and Markdown rules; `docs/scripting-standards.md` for the floors
+  script.
+- `docs/rust-testing-with-rstest-fixtures.md`,
+  `docs/rstest-bdd-users-guide.md`,
+  `docs/reliable-testing-in-rust-via-dependency-injection.md`, and
+  `docs/rust-doctest-dry-guide.md` for test idioms.
+- `docs/complexity-antipatterns-and-refactoring-strategies.md` for keeping the
+  support functions small.
+- `docs/hexagonal-application-case-study.md`,
+  `docs/pachislot-extension-design.md`, and
+  `docs/polonius-ownership-experiment.md` only to confirm that this task
+  decides none of their future dependencies (none is decided).
+
+### Skills to load
+
+`rust-router` first, then `rust-unit-testing` (fixtures and matchers),
+`proptest`, `arch-supply-chain` (`cargo-deny` policy), `arch-decision-records`
+(ADR 008), `execplans` (keeping this plan current), `en-gb-oxendict-style`
+(prose), and `commit-message`. Delegate full gate runs to the `scrutineer`
+agent.
+
+## Conformance basis
+
+Upstream artefacts at revision `424eddc` (unchanged in content from `0155d04`
+for every item below):
+
+- Terms of reference `docs/terms-of-reference.md`: §8.1 (passing applicable
+  quality gates); §8.3 (dependence on "compatible Rust ecosystem libraries, a
+  maintained compiler baseline"); Q5 (compiler posture, open); Q6 (`leynos`
+  holds decision authority).
+- Roadmap `docs/roadmap.md`: goal G4's evidence, "reproducible checks" (goal
+  table), and item 1.2.1's success criterion.
+- Technical design `docs/peregrine-design.md` v0.6 (2026-10-13): §11
+  (feature-matrix rule), §12 (caret requirements; licence and feature-default
+  review).
+- ADRs: ADR 002 (compiler posture not fixed); ADR 006 (scoped acceptance
+  precedent); ADR 007 (open compiler floor). No existing ADR governs dependency
+  or licence policy; ADR 008 is new.
+- Governing standard: `AGENTS.md` "Dependency management" (caret requirements
+  mandatory; no wildcard or open inequality) and "Change quality & committing".
+
+Derived requirements:
+
+- `REQ-CARET`: every direct requirement is a single caret comparator with
+  explicit major, minor, and patch numbers and no pre-release.
+- `REQ-FORM`: every declaration uses only reviewed forms (registry source;
+  keys `version`, `features`, `default-features`); no platform-specific
+  dependency table, `[patch]`, or `[replace]` exists.
+- `REQ-FLOOR`: every caret floor is honest: resolving it exactly type-checks
+  all targets.
+- `REQ-LICENCE`: every resolved package's licence, on every platform and
+  including development dependencies, is satisfiable by the ISC-compatible
+  allow-list, and a dated review records what is present.
+- `REQ-REGISTER`: every direct dependency carries a record of purpose, users,
+  and feature rationale that cannot silently drift.
+- `REQ-FEATURES`: the crate's feature surface is explicit, design §11's matrix
+  rule activates when a feature first appears, and dependency features are the
+  smallest set the gates need.
+- `REQ-BASELINE`: the supported baseline is defined, and `make check-fmt`,
+  `make lint`, and `make test` pass on it.
+
+Observed gaps: `GAP-FROZEN` (the only review is frozen spike history),
+`GAP-UNDEFINED` ("supported baseline" is undefined), `GAP-DRIFT` (nothing
+catches a new dependency, a non-caret requirement, a new licence, or a
+dishonest floor), `GAP-DOCS` (the developers' guide's dependency list is
+incomplete).
+
+Trace links:
+
+```plaintext
+AGENTS-deps, design-§12 -> REQ-CARET, REQ-FORM -> EP-M1 -> dependency_baseline::contract::requirements_are_full_caret
+roadmap-G4, design-§12 -> REQ-FLOOR -> EP-M3 -> make check-dependency-floors (CI: dependency-floors.yml)
+design-§12, roadmap-1.2.1 -> REQ-LICENCE -> EP-M2, EP-M5 -> make deny; docs/dependency-baseline.md "Licence review"
+roadmap-1.2.1, GAP-FROZEN, GAP-DRIFT -> REQ-REGISTER -> EP-M1 -> dependency_baseline::contract::records_match_declarations
+design-§11 -> REQ-FEATURES -> EP-M1, EP-M4 -> dependency_baseline::contract::crate_declares_no_features
+TOR-§8.3, GAP-UNDEFINED, GAP-DOCS -> REQ-BASELINE -> EP-M0, EP-M5 -> gate logs; docs/dependency-baseline.md "Supported baseline"
+```
+
+## Verification plan
+
+This task introduces repository-owned checking logic, not framework behaviour.
+Its obligations concern the relationship between the manifest's declarations,
+the manifest's records, the resolved graph, and the floors.
+
+### Abstract model
+
+Let `D` be the set of direct dependency declarations in `Cargo.toml`. Each
+declaration `d` has a table `t(d)` in
+`{dependencies, dev-dependencies, build-dependencies}`, a crate name `n(d)`, a
+requirement string `req(d)`, a set of keys `keys(d)`, a boolean
+`default_features(d)`, and a set `features(d)`. A declaration written as a
+string (`name = "1.2.3"`) has `keys = {version}`, default features on, and no
+features. Let `K` be the set of records in
+`[package.metadata.dependency-baseline]`, each keyed by (table, crate) with
+fields `purpose`, `used-by`, and optional `feature-rationale`. Let `G` be the
+resolved graph, `lic(p)` the licence expression of package `p`, and `A` the
+allow-list.
+
+Precondition for all checks: `Cargo.toml` parses as TOML. A parse failure, a
+missing or mistyped field, or an unknown key is a test failure whose diagnostic
+names the file, the table, the crate, and the rule; never a panic without
+context.
+
+### Invariants and lemmas
+
+- `INV-CARET` (`REQ-CARET`): for every `d` in `D`, `req(d)` parses as a
+  `semver::VersionReq` with exactly one comparator, operator `Op::Caret`,
+  `minor` and `patch` present, and an empty pre-release.
+- `INV-FORM` (`REQ-FORM`): for every `d`, `keys(d)` is a subset of
+  `{version, features, default-features}` and contains `version`; the manifest
+  has no `target` table containing dependency tables, no `[patch]`, and no
+  `[replace]`.
+- `INV-REGISTER` (`REQ-REGISTER`): the keys of `D` and `K` are equal as sets;
+  every record has a non-empty `purpose` and at least one `used-by` path that
+  exists relative to the manifest directory; a record has `feature-rationale`
+  exactly when its declaration sets `features` or `default-features = false`.
+  The diagnostic lists unrecorded declarations, orphan records, and field
+  violations separately.
+- `INV-NO-FEATURES` (`REQ-FEATURES`): the manifest has no `[features]` table
+  and no declaration with `optional`.
+- `INV-LICENCE` (`REQ-LICENCE`): for every `p` in `G`, on every platform and
+  including development and build dependencies, `lic(p)` is satisfiable using
+  only licences in `A`, and `p` comes from crates.io.
+- `INV-FLOOR` (`REQ-FLOOR`): resolving with `-Zdirect-minimal-versions`
+  places every `d` at exactly the version `req(d)` names, and
+  `cargo check --all-targets --all-features --locked` then succeeds.
+- `L-CLASSIFY`: the requirement classifier's verdict depends only on the
+  requirement's shape (operator, number of comparators, which of minor and
+  patch are present, pre-release presence, wildcard positions), not on the
+  numeric values or the crate name. With `INV-CARET` checked on the real
+  manifest, this lemma is what lets a finite table of shapes stand for all
+  requirements.
+- `L-EXTRACT`: extraction maps every accepted declaration form to exactly the
+  fields above and every rejected form to a typed error naming the crate and
+  the rule. `INV-CARET`, `INV-FORM`, `INV-REGISTER`, and `INV-NO-FEATURES` on
+  the real manifest follow from `L-EXTRACT`, `L-CLASSIFY`, and the record
+  comparison, because the comparisons consume only extracted values.
+
+### Axioms (trusted, not verified here)
+
+- `AXIOM-SEMVER`: `semver::VersionReq::parse` implements Cargo's requirement
+  grammar, including treating a bare version as caret. Source: the `semver`
+  crate documentation; Cargo depends on it. Boundary: `INV-CARET`.
+- `AXIOM-TOML`: the `toml` crate parses `Cargo.toml` as Cargo does for the
+  keys used here. Boundary: `L-EXTRACT`.
+- `AXIOM-DENY`: `cargo-deny` 0.20.2 evaluates SPDX expressions, licence
+  files, and package sources correctly from `cargo metadata`, offline once
+  every package is fetched. Boundary: `INV-LICENCE`.
+- `AXIOM-METADATA`: crates' declared `license` fields are truthful. Boundary:
+  `INV-LICENCE`.
+- `AXIOM-MINVER`: `-Zdirect-minimal-versions` selects the lowest admitted
+  version for direct dependencies unless another requirement or a yank forces a
+  higher one. Source: the Cargo book, unstable features. Boundary: `INV-FLOOR`;
+  the floor-equality assertion detects the "unless" case.
+
+### Methods per obligation
+
+`L-EXTRACT` and `INV-CARET` shapes:
+
+- Method: exhaustive `rstest` tables over the finite partition.
+- Rationale: the classification depends on finitely many shape choices, which
+  the execplans guidance assigns to parameterized tests.
+- Domain: requirement shapes `"1.2.3"`, `"^1.2.3"`, `"~1.2.3"`, `"=1.2.3"`,
+  `">=1.2.3"`, `"<2"`, `"1"`, `"0.1"`, `"1.*"`, `"^1.*"`, `"*"`,
+  `"1.2.3-alpha"`, `">=1.2, <1.5"`; declaration forms string and table; keys
+  `optional`, `git`, `path`, `package`, `workspace`, `registry`,
+  `default_features` (the obsolete spelling), and an unknown key; tables
+  `[target.'cfg(unix)'.dependencies]`, `[patch.crates-io]`, `[replace]`, and
+  `[features]`.
+- Artefact: `tests/dependency_baseline/requirement.rs` and
+  `tests/dependency_baseline/manifest.rs` (child modules of
+  `tests/dependency_baseline.rs`).
+- Evidence: `cargo nextest run --test dependency_baseline`; red fails with
+  E0583 (module file not found) before the support files exist.
+- Non-vacuity: every row names its expected verdict and, for rejections, the
+  rule; the table includes at least one acceptance per form so that a
+  classifier rejecting everything fails.
+
+`L-CLASSIFY`:
+
+- Method: `proptest` metamorphic property.
+- Rationale: the property relates outputs for different inputs, so its oracle
+  is the classifier's own verdict on a canonical representative, not a
+  re-encoding of the rules.
+- Domain: every shape from the table above, with each numeric component
+  replaced by values drawn from `0..=10_000` and crate names drawn from
+  `[a-z][a-z0-9_-]{0,15}`; 256 cases.
+- Property: the verdict for the generated requirement equals the verdict for
+  the same shape with numbers `1.2.3`.
+- Artefact: `tests/dependency_baseline/property.rs`.
+- Non-vacuity: a companion test asserts the shape list contains both accepted
+  and rejected shapes. Seeded fault: temporarily make the classifier reject
+  major version 0; the property must fail and shrink to a `0.x.y` case. Revert
+  it and delete any `proptest-regressions/` file the fault created.
+
+`INV-CARET`, `INV-FORM`, `INV-REGISTER`, `INV-NO-FEATURES` on the real
+repository:
+
+- Method: contract tests over the real `Cargo.toml`, `rstest` negative cases
+  over inline fixture manifests, and `rstest-bdd` scenarios for the
+  contributor-facing outcomes.
+- Artefact: `tests/dependency_baseline.rs`, child module
+  `tests/dependency_baseline/records.rs`, and
+  `tests/features/dependency_baseline.feature`.
+- Evidence: red, before any record exists, `records_match_declarations` fails
+  listing all 26 declarations as unrecorded; green after the records are
+  written.
+- Non-vacuity: fixture cases must reject an unrecorded declaration, an orphan
+  record, an empty `purpose`, a `used-by` path that does not exist, a missing
+  `feature-rationale` for `default-features = false`, a superfluous one for a
+  default declaration, a crate present in both `dependencies` and
+  `dev-dependencies` with only one record, and an `optional` declaration; each
+  diagnostic names the crate and rule.
+
+The combined diagnostic report (D11):
+
+- Method: one `insta` snapshot, `assert_snapshot!`, of the report for an
+  inline fixture manifest that breaks each rule once, paired with the per-rule
+  `googletest` assertions above.
+- Rationale: the report is multivariant diagnostic output; the snapshot shows
+  a reviewer every variant and its ordering in one place, which a list of
+  substring assertions does not.
+- Artefact: the test `combined_report_reads_as_recorded` in
+  `tests/dependency_baseline/records.rs` and one file under
+  `tests/dependency_baseline/snapshots/`.
+- Evidence: red, the first run fails with a pending `.snap.new` file; review
+  it, accept it with `INSTA_UPDATE=always` on that one test (or
+  `cargo insta accept` where installed), and commit the `.snap` file. CI runs
+  with `insta`'s default, which never writes snapshots under `CI=true`.
+- Non-vacuity: reordering two diagnostics, or renaming one rule, in a scratch
+  edit must fail the snapshot. A change to the real `Cargo.toml` must not.
+
+`INV-LICENCE`:
+
+- Method: `make deny` over the real graph, end to end.
+- Rationale: SPDX evaluation is the tool's contract (`AXIOM-DENY`); the
+  repository owns the policy file, the fetch, and the wiring.
+- Artefact: `deny.toml`, `tools/cargo-deny/VERSION`, `Makefile` target `deny`,
+  CI steps "Install cargo-deny" and "Check dependency licences and sources",
+  pinned in the R4 contract owners.
+- Evidence: `make deny` prints `bans ok, licenses ok, sources ok`; the first CI
+  run on the pull request proves the cold-cache fetch on a fresh runner.
+- Non-vacuity: with a scratch copy of `deny.toml` passed through
+  `--config`, (a) omitting `Zlib`, a licence carried only by the development
+  dependency chain `rstest-bdd` to `hashbrown` to `foldhash`, must fail on
+  `foldhash`, proving development dependencies are checked; (b) omitting `MIT`
+  must fail on a runtime crate such as `bytes`. Run these before `EP-M4`,
+  because narrowing `rstest-bdd` may remove `foldhash`; if it is already gone,
+  pick another development-only licence from
+  `cargo deny --offline --locked list` and record the substitution. Discard the
+  scratch files.
+
+`INV-FLOOR`:
+
+- Method: `make check-dependency-floors`, end to end.
+- Rationale: honesty of a floor is a compiler fact; only compiling at the
+  floor establishes it.
+- Artefact: `scripts/check-dependency-floors.sh`, Make target,
+  `.github/workflows/dependency-floors.yml`.
+- Evidence: exit 0, with the printed table showing every direct dependency at
+  its floor (including `camino` 1.2.0 and `proptest` 1.9.0, which differ from
+  `Cargo.lock`).
+- Non-vacuity: in a scratch edit of the working tree, never committed:
+  (a) lower a floor below a version some other package requires (candidate:
+  `serde = "1.0.100"`, which `serde_json` is expected to lift; confirm by
+  reading its manifest in the Cargo registry cache, and if it is not lifted
+  pick another pair the same way, because `serde-saphyr` requires only
+  `serde = "1"`); the script must fail naming the lifted crate and the package
+  that forced it. (b) Lower a floor below a version whose API the code uses,
+  choosing the crate and version from that crate's changelog in the Cargo
+  registry cache; the type check must fail with a compile error (E0425, E0432,
+  E0433, or E0599), not a resolution error. Record both transcripts, then
+  restore `Cargo.toml` with `git checkout -- Cargo.toml`.
+
+### Formal verification decision
+
+No Verus proof and no Kani harness (D10). The obligations are set equality
+between declarations and records, a classification delegated to `semver`, and
+properties of external tools' outputs. None is contractual business logic or a
+lemma about Peregrine's semantics; a Verus proof of set equality would restate
+the code, and the finite shape partition is covered exhaustively by `rstest`
+with `L-CLASSIFY` justifying that the partition is complete. The roadmap's
+first Verus obligation, the lifecycle stop/dispatch rule I1, belongs to task
+1.2.2, which will introduce the Verus toolchain and any `vstd` dependency
+through the admission procedure this task establishes, using the non-registry
+source exception route if `vstd` is not on crates.io.
+
+### BDD feature
+
+Path: `tests/features/dependency_baseline.feature`, bound in
+`tests/dependency_baseline.rs` with `rstest-bdd` 0.6.0 (`scenarios!` or
+`#[scenario]`, following `tests/resource_policy_spike_bdd.rs`). Scenarios use
+inline fixture manifests, never the real file.
+
+```gherkin
+Feature: Dependency baseline contract
+  Contributors learn at test time when a dependency change needs review.
+
+  Scenario: A recorded caret dependency passes
+    Given a manifest declaring dependency "bytes" with requirement "1.12.1"
+    And a baseline record for dependency "bytes" used by "src"
+    When the dependency baseline is checked
+    Then the check passes
+
+  Scenario: An unrecorded dependency is reported
+    Given a manifest declaring dev-dependency "insta" with requirement "1.49.0"
+    And no baseline record for dev-dependency "insta"
+    When the dependency baseline is checked
+    Then the check fails naming dev-dependency "insta" as unrecorded
+
+  Scenario: A non-caret requirement is rejected
+    Given a manifest declaring dependency "http" with requirement "~1.5.0"
+    And a baseline record for dependency "http" used by "src"
+    When the dependency baseline is checked
+    Then the check fails naming dependency "http" with requirement "~1.5.0"
+
+  Scenario: An optional dependency requires the feature matrix
+    Given a manifest declaring dependency "bytes" as optional
+    And a baseline record for dependency "bytes" used by "src"
+    When the dependency baseline is checked
+    Then the check fails citing the feature-matrix rule in design section 11
+```
+
+These trace to `REQ-REGISTER`, `REQ-CARET`, and `REQ-FEATURES`, and are
+implemented red-first in `EP-M1`.
+
+## Plan of work
+
+### `EP-M0` determine merge order and record the baseline gates
+
+Confirm the prerequisite pull request (`serde-saphyr`, D13) has merged, with
+`rg -n 'serde-saphyr|serde_yaml' Cargo.toml`: the first must be present and the
+second absent. If it has not merged, stop; this task does not start on an
+unmerged base. Then restack onto the latest `origin/main` with `gh stack sync`
+(or a rebase), keeping history linear. Determine whether PR #55 (roadmap 1.3.1)
+has merged with `rg -n '^insta' Cargo.toml` and
+`git log --oneline origin/main -- Cargo.toml`, and record in `Progress` which
+branch of D16 applies. If it has merged, also confirm that
+`docs/adrs/adr-0009-resource-service-storage.md` exists and that no
+`adr-0008-*` file does. If an `adr-0008` file is present, stop and escalate:
+the ADR numbering agreement would be broken. Re-check the R4 contract owners
+against the merged tree, because `main` may have moved again.
+
+Then run the gate sequence in `Concrete steps` through the `scrutineer` agent,
+and record results and log paths in `Artefacts and notes`. Any failure is
+pre-existing and must be recorded, with evidence, before `EP-M1`. Only this
+plan changes, apart from the merge.
+
+### `EP-M1` manifest contract and in-manifest register
+
+Assigned: `REQ-CARET`, `REQ-FORM`, `REQ-REGISTER`, `REQ-FEATURES`; D5–D7, D11,
+D14, D16.
+
+Before writing helpers, confirm with
+`rg -n 'dev-dependencies|dependencies' tests/support` that no existing support
+module extracts manifest dependencies (reconnaissance found `toml` used only
+for the toolchain, Cargo configuration, and Clippy contracts).
+
+Red, in order, each run with `cargo nextest run --test dependency_baseline`:
+
+1. Create `tests/dependency_baseline.rs` declaring child modules with
+   `#[path = "dependency_baseline/requirement.rs"]` and so on, plus the
+   requirement tables. It fails with E0583 because the files do not exist.
+2. Add the module files with signatures only (returning a placeholder error)
+   so the tables compile and fail on their assertions.
+3. Add `requirements_are_full_caret`, `declarations_use_reviewed_forms`,
+   `crate_declares_no_features`, and `records_match_declarations` over the real
+   manifest, the negative fixture tables, the property, and the four BDD
+   scenarios with their feature file.
+
+Green: add `semver = "1.0.28"` to `[dev-dependencies]`, and
+`insta = { version = "1.49.0", default-features = false }` unless PR #55 has
+already added it; implement `requirement.rs` (classification), `manifest.rs`
+(extraction and table checks), and `records.rs` (record parsing and
+comparison). Then write the records under
+`[package.metadata.dependency-baseline]` in `Cargo.toml`, after
+`[dev-dependencies]`, one table per record. There are 26. The `insta` record
+uses D16's strings for whichever merge order applies. For example:
+
+```toml
+[package.metadata.dependency-baseline.dev-dependencies.proptest]
+purpose = "Property tests for body adapters and Make parsers."
+used-by = ["tests/body_adapter_property.rs", "tests/support/make_gate_order_records.rs"]
+```
+
+Before writing each `used-by` list, re-derive the users from the merged tree
+with `rg -l '<crate_ident>' src tests examples`. PR #55 adds users of
+`proptest`, `tokio`, `googletest`, `rstest-bdd-macros`, `http-body-util`, and
+others, so the reconnaissance lists may be stale.
+
+Use `googletest` matchers (`elements_are!`, `contains_substring`,
+`unordered_elements_are!`) for diagnostics and `pretty_assertions::assert_eq`
+for structured values; load the real manifest through an `rstest` fixture
+returning `Result`. Keep every function within Whitaker's
+`macro_aware_cognitive_complexity` limit of 9 (`dylint.toml`) and
+`clippy.toml`'s limits of 70 lines, four arguments, and nesting depth 4. Give
+every item, field, and variant a doc comment (`missing_docs_in_private_items`
+is denied). Use a `CrateName` newtype and a `DependencyTable` enum for the
+record key.
+
+Single-dependency admission check (D16): before writing the `insta` record, run
+`records_match_declarations` with the declaration present and confirm it fails
+naming dev-dependency `insta` as unrecorded. Then add the D16 record and
+confirm it passes. Record both transcripts.
+
+Snapshot (D11): add `combined_report_reads_as_recorded` last, once the report
+format is settled by the semantic tests. Review the pending snapshot by eye
+against the fixture before accepting it, and commit exactly one `.snap` file.
+Follow the conditions in D11; if the snapshot would need a redaction or a
+filter to stay stable, the report still contains something unstable, so fix the
+report, not the snapshot.
+
+Refactor, rerun the focused test, then run the full gates.
+
+### `EP-M2` licence, source, and ban gate
+
+Assigned: `REQ-LICENCE`; D3, D4, D15.
+
+Red: update the R4 contract owners first so they expect the new state, and run
+them
+(`cargo nextest run --test make_cargo_routes --test act_workflow
+--test build_tool_workflows`
+plus any binaries that include the act support modules; find them with
+`rg -l 'act_workflow_(policy|contract|command|smoke|route_tests)' tests`). They
+must fail because the workflow and Makefile lack the new steps. The expected
+state:
+
+- `tests/make_cargo_routes.rs`: a route row `("deny", &["fetch", "deny"])`.
+- `tests/support/act_workflow_policy.rs`: `known_step` accepts "Install
+  cargo-deny" with `env: RUSTFLAGS: ""` and script
+  `cargo binstall --no-confirm --locked "cargo-deny@$(cat tools/cargo-deny/VERSION)"`,
+  and "Check dependency licences and sources" running `make deny`, neither
+  with an `if:` condition. `PROVISIONING_ORDER` gains both names after "Audit
+  dependencies" and before "Install the YAML lint tools", making 17 entries.
+- `tests/support/act_workflow_contract.rs` and
+  `tests/support/act_workflow_route_tests.rs`: no count to change (the count
+  pin was removed by #78), but confirm that the route mutation tests still
+  reject a missing or reordered new step.
+- `tests/support/act_workflow_command.rs` and
+  `tests/support/act_workflow_smoke.rs`: the `deny` goal and the `binstall`
+  command allowed.
+- `tests/support/build_tool_workflows.rs`: `deny` classified as a known goal.
+- `tests/build_toolchain_contract.rs` (or the owner of `tools/mold/VERSION`
+  checks): `tools/cargo-deny/VERSION` holds one SemVer version and matches the
+  version the Makefile checks.
+
+Green: write `tools/cargo-deny/VERSION` (`0.20.2`), `deny.toml` per D4, and the
+Makefile target, declared `.PHONY` and listed by `make help`:
+
+```makefile
+CARGO_DENY_VERSION := $(shell cat tools/cargo-deny/VERSION)
+
+deny: ## Check dependency licences, sources, and bans (fetches all platforms first)
+	$(CARGO) fetch --locked
+	@$(CARGO) deny --version | grep -qx "cargo-deny $(CARGO_DENY_VERSION)" || \
+		{ echo "build-tools: cargo-deny $(CARGO_DENY_VERSION) is required" >&2; exit 1; }
+	$(CARGO) deny --offline --locked check licenses bans sources
+```
+
+Adapt the sketch to the Makefile's existing idioms (for example, how the
+`check-nextest-version` target reports errors at `Makefile:96`), then run
+`mbake validate Makefile`. Add the two CI steps; `make lint` runs `yamllint` and
+`actionlint` over the edited `ci.yml`. Run the non-vacuity controls for
+`INV-LICENCE`. If PR #55 has merged, confirm that `make deny` passes with
+`insta` and `similar` in the graph and that the licence controls still behave
+as specified.
+
+Refactor, then run the full gates plus `make deny`.
+
+### `EP-M3` caret-floor compatibility check
+
+Assigned: `REQ-FLOOR`; D8, D15.
+
+Red: classify `check-dependency-floors` in
+`tests/support/build_tool_workflows.rs` and add a shape assertion for
+`.github/workflows/dependency-floors.yml` in its existing owner
+(`tests/build_tool_workflows.rs`): the workflow installs build tools the same
+way `ci.yml` does (setup step with `rustflags: ''` and the build-tools
+installation step that provides clang, lld, and `mold`), runs
+`make check-dependency-floors`, triggers on the D8 paths without `Cargo.lock`,
+and uses `ci.yml`'s `concurrency` form (group
+`${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}`,
+`cancel-in-progress: ${{ github.event_name == 'pull_request' }}`). Do not
+assert action revisions. Run it; it fails because the workflow is absent. The
+workflow must also pass `make yamllint` and `make actionlint`.
+
+Green: write `scripts/check-dependency-floors.sh` following
+`docs/scripting-standards.md` (strict mode, clear diagnostics), implementing
+D8: recreate `target/dependency-floors/tree/` from
+`git ls-files -co --exclude-standard -z` excluding `.cargo/`; run
+`cargo -Zunstable-options config get build.rustflags` there and print it so the
+effective configuration is in the log; resolve with
+`cargo generate-lockfile -Zdirect-minimal-versions`, refusing to run if
+`CARGO_NET_OFFLINE` is set; compare each direct dependency's resolved version
+(from `cargo metadata --format-version 1 --locked`) with its requirement's
+floor and fail, naming the forcing package from `cargo tree -i`, on any
+difference; then type-check with
+`CARGO_TARGET_DIR=target/dependency-floors/build`. Add the `.PHONY` Make target
+and the workflow.
+
+Run the target. If a development floor fails to type-check, that is the red
+evidence: raise the floor in `Cargo.toml` to the lowest passing version (the
+working-tree copy sees the uncommitted raise), rerun, and record the raise in
+the crate's metadata `purpose` only if relevant, in the baseline record, and in
+`Decision log`. A runtime floor failure escalates. Keep `Cargo.lock` unchanged
+unless a raised floor exceeds the locked version, which cannot happen for an
+in-range raise. Run the `INV-FLOOR` negative controls.
+
+Then run the full gates.
+
+### `EP-M4` development-dependency feature narrowing
+
+Assigned: `REQ-FEATURES`; D9.
+
+For each candidate in turn (`proptest`, then `rstest-bdd`, then any other
+development dependency whose defaults `cargo tree -e features --offline` shows
+unused), set `default-features = false` with only the needed features, add the
+matching `feature-rationale` to its record (the contract test requires it), and
+run `make lint` and `make test`. Keep the change only if both pass. Never drop
+a feature on the keep-list in `Constraints`: `proptest` keeps `std`; `tokio`
+keeps `rt`, `rt-multi-thread`, `macros`, and `time`; `rstest-bdd` keeps what
+`scenario`, `given`, `when`, `then`, and `Background:` need; `cap-std` keeps
+`fs_utf8`. If PR #55 has not merged yet, its tests are not in the tree to catch
+a regression, so the keep-list is the only guard. Do not narrow `insta` or
+`serde-saphyr` further; both already disable their defaults. Record the package
+count before and after from
+`cargo metadata --locked --offline --format-version 1` (all packages) in the
+baseline record. Run `make deny` and `make check-dependency-floors` after the
+last narrowing. Commit each kept narrowing separately.
+
+### `EP-M5` documentation closure
+
+Assigned: `REQ-BASELINE`, `REQ-LICENCE` (record), `GAP-UNDEFINED`, `GAP-DOCS`;
+D12.
+
+- Write `docs/dependency-baseline.md`: purpose and scope; "Supported
+  baseline" (D2, stated as what the gates verify, not a support commitment);
+  "Where the register lives" (the manifest metadata, and how to view it with
+  `cargo metadata --no-deps --format-version 1`); "Licence review" dated with
+  the `Cargo.lock` revision, generated from
+  `cargo deny --offline --locked list --layout license` with `deny.toml`
+  present, covering every resolved package (237 expected: the 235 on the
+  stacked base plus `insta` and `similar`; re-count from the merged
+  `Cargo.lock`) and recording `mockable`'s detected licence and confidence, and
+  `encoding_rs`'s `(Apache-2.0 OR MIT) AND BSD-3-Clause`; "Caret floors" with
+  the floors evidence and any raises; "Feature posture" with the `EP-M4`
+  outcomes; "Known follow-ups", empty unless implementation finds one. Include
+  `insta` and `similar` in the licence review and `insta` in the floors
+  evidence in either merge order (D16).
+- Write `docs/adrs/adr-0008-dependency-and-licence-baseline.md` per
+  `docs/documentation-style-guide.md` (status, date, summary, context,
+  decision, consequences), recording the D12 policy only.
+- Update `docs/peregrine-design.md` §12: keep the candidate-family list and
+  replace the spike-era narrative with a pointer to ADR 008 and the baseline
+  record.
+- Update `docs/developers-guide.md`: a "Dependency baseline" section with the
+  admission procedure, written so a later task can admit one development
+  dependency on its own (declare it with a full caret requirement, write its
+  record, add its licence line to the review, and run `make deny` and
+  `make check-dependency-floors` without widening the allow-list or raising
+  another floor). Use `insta` 1.49.0 from D16 as the worked example. Also cover
+  the non-registry source exception route, the Dependabot licence runbook (R6),
+  the floors triage runbook (R2), the `cargo-deny` bump procedure (edit
+  `tools/cargo-deny/VERSION` in its own change), and the support modules' reuse
+  policy; replace the spike section's dependency list with a pointer.
+- Update `docs/repository-layout.md` (`deny.toml`, `tools/cargo-deny/`, the
+  script, the workflow, the baseline record), `docs/contents.md` (the record
+  under "Engineering practice"; ADR 008 with the other ADRs), and `AGENTS.md`
+  (list `make deny` and `make check-dependency-floors` with the gates).
+- Update `docs/users-guide.md` "Build the Repository" with the supported
+  baseline and the two targets.
+- Mark roadmap 1.2.1 done in `docs/roadmap.md` and update its introduction's
+  list of completed tasks.
+
+Run `make fmt`, `make markdownlint`, `make spelling`, and `make nixie`, then
+the three gates and `make deny`.
+
+## Milestones and plateaus
+
+- `EP-M0`: the base's gate status is known. Acceptance: logs recorded.
+  Conformance check:
+  - no repository change.
+  - pre-existing failures, if any, recorded separately.
+  Recovery: rerun. Remaining gaps: all. Compatibility: none.
+- `EP-M1`: every direct dependency is recorded and checked. Requirements:
+  `REQ-CARET`, `REQ-FORM`, `REQ-REGISTER`, `REQ-FEATURES`. Acceptance: the
+  contract, table, property, and BDD tests pass; negative fixtures fail as
+  specified; seeded fault rejected and reverted. Conformance check:
+  - requirements satisfied by passing tests.
+  - design §11 rule encoded in the tripwire.
+  - no `src/` change; only `semver` added.
+  - no trust-boundary or persisted-format change.
+  - trace links current.
+  Recovery: revert the milestone's commits. Remaining gaps: licence, floors,
+  narrowing, prose. Compatibility: none.
+- `EP-M2`: licence, source, and wildcard policy enforced on every pull
+  request. Requirements: `REQ-LICENCE`. Acceptance: `make deny` passes locally
+  and in CI; negative controls fail as specified; contract owners pass.
+  Conformance check:
+  - advisories untouched; `make lint` and `make all` unchanged.
+  - only `cargo-deny` 0.20.2 added as a tool, with one version source.
+  - trace links current.
+  Recovery: revert; CI returns to its 20 steps. Remaining gaps: floors,
+  narrowing, prose. Compatibility: none.
+- `EP-M3`: floors proven honest. Requirements: `REQ-FLOOR`. Acceptance:
+  `make check-dependency-floors` exits 0 with every direct dependency at its
+  floor; both negative controls fail as specified. Conformance check:
+  - at most three development floors raised; no runtime floor raised.
+  Recovery: revert; floors return to their previous values. Remaining gaps:
+  narrowing, prose. Compatibility: none.
+- `EP-M4`: development features minimal. Requirements: `REQ-FEATURES`.
+  Acceptance: records and declarations agree; gates pass; package counts
+  recorded. Conformance check:
+  - runtime features unchanged.
+  Recovery: revert individual narrowing commits. Remaining gaps: prose.
+  Compatibility: none.
+- `EP-M5`: documentation and roadmap closed. Requirements: `REQ-BASELINE`,
+  `REQ-LICENCE`. Acceptance: documentation gates and the Rust gates pass;
+  roadmap shows 1.2.1 done. Conformance check:
+  - design §12 and ADR 008 agree with `deny.toml`, the records, and the
+    baseline record.
+  - no historical document edited.
+  Recovery: revert. Remaining gaps: none planned. Compatibility: none.
+
+No milestone introduces compatibility machinery: every surface touched is
+private test support or repository configuration.
+
+## Concrete steps
+
+Working directory: the worktree root. Use `set -o pipefail` in every shell that
+pipes through `tee`. Logs follow
+`/tmp/$ACTION-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline.out`.
+
+Gate sequence, run sequentially and never in parallel (delegate to `scrutineer`
+where practical):
+
+```sh
+set -o pipefail
+make check-fmt 2>&1 | tee /tmp/check-fmt-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline.out
+make lint 2>&1 | tee /tmp/lint-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline.out
+make test 2>&1 | tee /tmp/test-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline.out
+make deny 2>&1 | tee /tmp/deny-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline.out
+```
+
+`make deny` joins the sequence from `EP-M2`; `make check-dependency-floors`
+runs at `EP-M3` and `EP-M4` closure, with its log at
+`/tmp/floors-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline.out`.
+
+Documentation gates (`EP-M5`, and whenever Markdown changes):
+
+```sh
+set -o pipefail
+make fmt
+make markdownlint 2>&1 | tee /tmp/markdownlint-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline.out
+make nixie 2>&1 | tee /tmp/nixie-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline.out
+```
+
+(`make markdownlint` also runs `make spelling`.)
+
+Focused commands and expected results:
+
+```plaintext
+EP-M1 red:   cargo nextest run --test dependency_baseline -> E0583 file not found for module
+EP-M1 red:   same, after stubs -> assertions fail; 26 declarations unrecorded
+EP-M1 green: same -> all pass
+EP-M2 red:   cargo nextest run -E 'binary(make_cargo_routes) + binary(build_tool_workflows)' (+ act binaries) -> fail
+EP-M2 green: same -> pass; make deny -> "bans ok, licenses ok, sources ok"
+EP-M3 red:   cargo nextest run --test build_tool_workflows -> floors workflow missing
+EP-M3 green: make check-dependency-floors -> every direct dependency at its floor; check passes
+```
+
+## Validation and acceptance
+
+Acceptance is behaviour a reviewer can reproduce:
+
+- `make check-fmt`, `make lint`, and `make test` exit 0 on the pinned nightly;
+  the nextest summary includes `dependency_baseline`.
+- `make deny` prints `bans ok, licenses ok, sources ok`, and CI's
+  "Check dependency licences and sources" step passes on the pull request's
+  fresh runner.
+- `make check-dependency-floors` exits 0 and prints every direct dependency at
+  its floor, including `camino` 1.2.0 and `proptest` 1.9.0.
+- With `insta` declared and its record removed in a scratch edit,
+  `cargo nextest run --test dependency_baseline` fails naming dev-dependency
+  `insta` as unrecorded. Restoring D16's record makes it pass, which shows that
+  the single-dependency admission route works. Changing `http = "1.5.0"` to
+  `http = "~1.5.0"` makes it fail naming `http` and `~1.5.0`. Reverting
+  restores green.
+- Exactly one snapshot file exists under `tests/dependency_baseline/snapshots/`.
+  `combined_report_reads_as_recorded` passes with `CI=true` and leaves no
+  `.snap.new` file; a scratch reordering of two diagnostics makes it fail.
+- `rg -n 'serde_yaml' Cargo.toml Cargo.lock tests src` prints nothing.
+- Once both plans have merged, `main` has the final `insta` record from D16,
+  `insta` and `similar` in the licence review, `insta` in the floors evidence,
+  ADR 008 from this task, and ADR 009 from 1.3.1.
+
+Quality criteria:
+
+- Tests: the gate sequence passes.
+- Verification: `L-CLASSIFY` property and its seeded fault recorded;
+  `INV-LICENCE` and `INV-FLOOR` negative controls recorded.
+- Lint: `make lint` (Clippy and Whitaker) clean.
+- Security: `make deny` clean; `make audit` clean in CI.
+
+## Idempotence and recovery
+
+Every step can be rerun. The floors script recreates its tree on each run and
+keeps its build directory for speed; delete `target/dependency-floors/` when
+the work is complete to save disk and inotify watches. Negative controls use
+scratch configuration files or uncommitted edits; restore with
+`git checkout -- Cargo.toml deny.toml Cargo.lock` and confirm
+`git status --short` before committing. Seeded faults are reverted before the
+milestone's commit, and any `proptest-regressions/` file they created is
+deleted.
+
+## Artefacts and notes
+
+Planning-time evidence (recorded before approval; not implementation):
+
+```plaintext
+$ cargo deny --version                     -> cargo-deny 0.20.2
+$ cargo deny --offline --locked --config <scratch> check licenses bans sources
+bans ok, licenses ok, sources ok           (exit 0; mockable no-license-field warning)
+$ cargo generate-lockfile -Zdirect-minimal-versions   (scratch copy, online)
+Adding camino v1.2.0, proptest v1.9.0, rstest v0.27.0, serde v1.0.228, toml v1.1.3+spec-1.1.0
+$ cargo tree -i foldhash --offline -e normal,dev,build
+foldhash v0.2.0 <- hashbrown v0.17.1 <- rstest-bdd v0.6.0 <- [dev-dependencies] peregrine-web
+$ make check-fmt                           -> "33 files left unchanged.", exit 0
+```
+
+Implementation evidence is appended per milestone below.
+
+## Interfaces and dependencies
+
+New development dependencies: `semver = "1.0.28"` (`MIT OR Apache-2.0`),
+already resolved, and `insta = { version = "1.49.0", default-features = false }`
+(`Apache-2.0`), unless PR #55 has already added it. New host tool:
+`cargo-deny` 0.20.2. No runtime change. `serde-saphyr` arrives through the
+prerequisite pull request, not this task.
+
+New test-support interfaces, as child modules of `tests/dependency_baseline.rs`
+(so private to that binary):
+
+```rust
+/// Which manifest table declared a dependency.
+pub enum DependencyTable { Dependencies, DevDependencies, BuildDependencies }
+
+/// A crate name as written in the manifest.
+pub struct CrateName(String);
+
+/// One direct dependency as the baseline contract sees it.
+pub struct DependencyDecl {
+    /// Table that declared it.
+    pub table: DependencyTable,
+    /// Declared crate name.
+    pub name: CrateName,
+    /// Raw requirement string, classified separately.
+    pub requirement: String,
+    /// Whether default features stay enabled.
+    pub default_features: bool,
+    /// Explicitly enabled features.
+    pub features: std::collections::BTreeSet<String>,
+}
+
+pub fn classify_requirement(raw: &str) -> Result<(), RequirementViolation>;
+pub fn extract_declarations(manifest: &toml::Table) -> Result<Vec<DependencyDecl>, ManifestViolations>;
+pub fn check_records(
+    manifest: &toml::Table,
+    decls: &[DependencyDecl],
+    root: &camino::Utf8Path,
+) -> RecordReport;
+```
+
+`RequirementViolation`, `ManifestViolations`, and `RecordReport` are
+`thiserror` enums or report structs whose `Display` names the table, crate, and
+rule. The exact shapes may change during red-green; the contract is that
+classification, extraction, and record checking stay separate functions.
+
+Reuse policy: these modules belong to the dependency contract test binary. They
+are not shared support and must not be imported by other test binaries or
+production code; a later contract needing manifest parsing extends them through
+a documented move to `tests/support/`, recorded in `docs/developers-guide.md`.
+No second manifest parser may be added.
+
+New Make targets: `deny`, `check-dependency-floors`. New files: `deny.toml`,
+`tools/cargo-deny/VERSION`, `scripts/check-dependency-floors.sh`,
+`.github/workflows/dependency-floors.yml`, `tests/dependency_baseline.rs`,
+`tests/dependency_baseline/{requirement,manifest,records,property}.rs`,
+`tests/features/dependency_baseline.feature`, one snapshot file under
+`tests/dependency_baseline/snapshots/`, `docs/dependency-baseline.md`, and
+`docs/adrs/adr-0008-dependency-and-licence-baseline.md`.
+
+## Revision note
+
+- 2026-11-14: initial draft from Wyvern reconnaissance and planning probes.
+- 2026-11-14: revised after a three-perspective expert review (structure and
+  contracts; failure modes and cost; alternatives and viability). Changes: the
+  register moved from a parsed Markdown table into
+  `[package.metadata.dependency-baseline]` (D6), removing the Markdown parser
+  and its formatting coupling; the manifest contract now rejects `optional`,
+  unknown keys, platform-specific tables, `[patch]`, and `[replace]`, and the
+  caret rule requires full versions without pre-release (D5, `INV-FORM`);
+  `make deny` fetches every platform and checks a single pinned tool version
+  (D3, R7); the allow-list became a pre-approved permissive set to avoid
+  Dependabot stalls (D4, R6), and the `mockable` clarification and its
+  ineffective control were dropped; the floors check copies the working tree,
+  excludes `.cargo/`, asserts exact floors, and runs on code paths rather than
+  the lockfile (D8); new CI steps are pinned in the existing closed-world
+  contract owners instead of a new workflow test, with R4 listing every owner
+  (D15); the contract became one test binary (D14); the proptest moved from a
+  restated oracle to the metamorphic lemma `L-CLASSIFY`, with exhaustive
+  `rstest` tables for the finite partition; D11 is now an explicit deviation
+  for user decision; ADR 008 uses ADR 006-style scoped acceptance (D12);
+  budgets were re-derived (files 40, configuration 300, documentation 650); the
+  declaration count is 25 after `semver`. Milestone order is unchanged.
+- 2026-12-03: merged `main` (`424eddc`) and applied the coordination note from
+  the 1.3.1 planning session (PR #55).
+  - Coordination: decision D16 makes the work independent of merge order.
+    ADR 008 stays with this task and ADR 009 with 1.3.1. Whichever plan merges
+    second records `insta` 1.49.0 with the agreed record strings and includes
+    `insta` and `similar` in the licence review and floors evidence. The
+    admission procedure is specified and tested as a single-dependency route.
+    D11 and Q-INSTA now cover only this task's own contract test.
+  - Narrowing: `EP-M4` gained a keep-list of the `proptest`, `tokio`,
+    `rstest-bdd`, and `cap-std` features 1.3.1 relies on.
+  - Changes on `main`: Q-PUBLISH is closed by #87, and the `publish`
+    constraint was replaced by an explicit tolerance. Further constraints and
+    context now cover the LLVM backend (#57), YAML lint in `make lint` and CI
+    (#78), the `concurrency` form (#75), nested-build warm-up (#70), the
+    Whitaker complexity gate (#72), and item-scoped `#[expect]` (#58).
+  - Contract owners: R4 was re-derived for the changed hosted-route contract,
+    which now has `PROVISIONING_ORDER` and no step-count pin.
+  - Scope: milestone order and API are unchanged. `EP-M0` now determines merge
+    order first, and R9 covers merge conflicts.
+- 2026-12-11: applied the user's answers to the two open questions.
+  - Q-YAML: `serde_yaml` is replaced by `serde-saphyr` 3.0.0 in a prerequisite
+    pull request (branch `replace-serde-yaml-with-serde-saphyr`), and this
+    branch was rebased onto it as a stack. D13 and R3 are reversed, the
+    follow-up is gone, and the dependency facts were re-derived: 12 packages
+    arrived and three left, `Cargo.lock` holds 234 non-root packages, and
+    `encoding_rs` adds a `BSD-3-Clause` conjunct that D4 already allows.
+  - Q-INSTA: D11 is reversed. The contract test gains one `insta` snapshot of
+    the combined diagnostic report for a fixture manifest, with semantic
+    assertions for every rule. `insta` is therefore a second authorized
+    development dependency, with PR #55's exact declaration.
+  - Coordination: because both tasks now use `insta`, D16's record strings
+    changed. The final `purpose` and `used-by` name both tests; the 1.3.1 plan
+    must mirror this.
+  - Scope: milestone order and API are unchanged. `EP-M0` now requires the
+    prerequisite to have merged; `EP-M1` adds the snapshot; the budgets rise
+    by one test, one snapshot file, and one record.
