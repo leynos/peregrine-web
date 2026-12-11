@@ -72,7 +72,7 @@ fn resources_registered(world: &mut World) {
         panic!("the scenario did not build a store");
     };
     let runner = ResourceRunner::with_enforcer(Arc::new(PermitAuthenticated));
-    world.arms = counting_arms(&runner, &store);
+    world.arms = counting_arms(&runner, &store).expect("the counting arms must register");
     world.runner = Some(runner);
 }
 

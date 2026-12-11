@@ -98,7 +98,7 @@ fn assert_rejection(case: &str, arm: &str, outcome: &InvocationOutcome, expected
 #[tokio::test(flavor = "current_thread")]
 async fn rejections_never_reach_the_injected_port() {
     let runner = runner();
-    let arms = counting_arms(&runner, &sample_store());
+    let arms = counting_arms(&runner, &sample_store()).expect("the counting arms must register");
     for (case, principal, path, expected) in REJECTIONS {
         let observed = invoke_all(&runner, &arms, principal, path).await;
         for (arm, outcome) in &observed {
@@ -125,7 +125,7 @@ async fn rejections_never_reach_the_injected_port() {
 #[tokio::test(flavor = "current_thread")]
 async fn a_permitted_request_reaches_the_port_once() {
     let runner = runner();
-    let arms = counting_arms(&runner, &sample_store());
+    let arms = counting_arms(&runner, &sample_store()).expect("the counting arms must register");
     let observed = invoke_all(&runner, &arms, Some("acme:ada"), "/tasks/7").await;
     for (arm, outcome) in &observed {
         let Some((status, body)) = status_and_body(outcome) else {
@@ -168,11 +168,13 @@ async fn cross_tenant_and_missing_are_byte_identical(#[case] arm: &str) {
     let cross_registration = register_get(
         &runner,
         named_resource(arm, &present_port, &present_annotations),
-    );
+    )
+    .expect("the specimen resource must register");
     let missing_registration = register_get(
         &runner,
         named_resource(arm, &absent_port, &absent_annotations),
-    );
+    )
+    .expect("the specimen resource must register");
     let cross = invoke_one(&runner, &cross_registration, Some("globex:bob"), "/tasks/7").await;
     let missing = invoke_one(
         &runner,
@@ -211,7 +213,7 @@ async fn cross_tenant_and_missing_are_byte_identical(#[case] arm: &str) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn invocations_run_on_worker_threads() {
     let runner = Arc::new(runner());
-    let arms = counting_arms(&runner, &sample_store());
+    let arms = counting_arms(&runner, &sample_store()).expect("the counting arms must register");
     let mut handles = Vec::new();
     for arm in arms {
         let task_runner = Arc::clone(&runner);
@@ -261,7 +263,7 @@ async fn invocations_run_on_worker_threads() {
 /// three arms produce the same status and body.
 #[test]
 fn example_outcomes_match_snapshot() {
-    let runtime = current_thread_runtime();
+    let runtime = current_thread_runtime().expect("a current-thread runtime must build");
     let rows = runtime
         .block_on(demonstrate())
         .expect("the demonstration must agree across arms");

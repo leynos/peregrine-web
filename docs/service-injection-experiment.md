@@ -38,7 +38,9 @@ differs.
 
 _Table 1: The three measured resource-wiring arms._
 
-Arm G is the generic best case: no allocation and no bridge. Arm H is the case
+Arm G is the generic best case for dispatch: static dispatch and no additional
+boxed future for port dispatch. It still holds the service in `Arc`, and the
+responder future is boxed by `async-trait` in every arm. Arm H is the case
 study's own `TasksResource<dyn TaskCommands>` shape, reached through a reverse
 bridge so the generic resource accepts the erased object. Arm E is the
 non-generic resource whose constructor names the port trait and which has no
@@ -441,9 +443,10 @@ operation.
 
 ### (b) Actix resource-local data
 
-`web::resource(…).app_data(Data::from(arc))` with `Data<dyn T>` extraction.
-This is the strong comparator for resource-local injection, because Actix
-already permits every resource to hold its own dependency.
+`web::resource(…).app_data(Data::from(arc))` with `Data<dyn T>`
+extraction.[^actix-data] This is the strong comparator for resource-local
+injection, because Actix already permits every resource to hold its own
+dependency.
 
 ```rust
 App::new().service(
@@ -466,12 +469,12 @@ sketch above.
 ### (c) Falcon ASGI resource
 
 A Falcon resource class with constructor injection, constructed in `create_app`
-before `add_route`. The Falcon 4.4 ASGI tutorial constructs
+before `add_route`.[^falcon-asgi] The Falcon 4.4 ASGI tutorial constructs
 `Images(config, store)` inside `create_app`; the WSGI tutorial shows that
 omitting a constructor argument raises `TypeError` when the resource is
 constructed at startup. The `TypeError` evidence is cited from the WSGI
 tutorial, which demonstrates the same Python constructor rule; the ASGI
-tutorial itself does not contain that example.
+tutorial itself does not contain that example.[^falcon-wsgi]
 
 ```python
 class TasksResource:
@@ -536,19 +539,21 @@ The comparator sketches are uncompiled documentation. Where pinned consumer
 sources can be read, the observed files and sites are reported separately and
 labelled "observed, not normalized".
 
-Sources checked on 2026-12-03:
+Sources checked on 2026-12-03 are cited as footnotes.
 
-- Actix `web::Data`:
-  <https://docs.rs/actix-web/latest/actix_web/web/struct.Data.html> (actix-web
-  4.20.0 documentation). It records the `Arc` wrapper, the `App`, `Scope`, and
-  `Resource` registration points, `Data::from(Arc<dyn T>)`, and the 500
-  response for missing route data.
-- Falcon ASGI tutorial:
-  <https://falcon.readthedocs.io/en/stable/user/tutorial-asgi.html> (Falcon
-  4.4.0). It constructs `Images(config, store)` inside `create_app`.
-- Falcon WSGI tutorial:
-  <https://falcon.readthedocs.io/en/stable/user/tutorial.html> (Falcon 4.4.0).
-  It records the `TypeError` raised when a constructor argument is missing.
+[^actix-data]: Actix `web::Data`, actix-web 4.20.0 documentation,
+    <https://docs.rs/actix-web/latest/actix_web/web/struct.Data.html>. It
+    records the `Arc` wrapper, the `App`, `Scope`, and `Resource` registration
+    points, `Data::from(Arc<dyn T>)`, and the 500 response for missing route
+    data.
+
+[^falcon-asgi]: Falcon ASGI tutorial, Falcon 4.4.0,
+    <https://falcon.readthedocs.io/en/stable/user/tutorial-asgi.html>. It
+    constructs `Images(config, store)` inside `create_app`.
+
+[^falcon-wsgi]: Falcon WSGI tutorial, Falcon 4.4.0,
+    <https://falcon.readthedocs.io/en/stable/user/tutorial.html>. It records
+    the `TypeError` raised when a constructor argument is missing.
 
 ### Post-measurement contract repair (2026-12-03)
 

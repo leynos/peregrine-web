@@ -32,8 +32,9 @@ which three differently wired resource arms share the existing spike router seam
 
 - Arm G: one generic resource type, `TasksResource<S: ?Sized + TaskQueries>`,
   holding a concrete service through a native-async port whose future is
-  declared `+ Send`. No allocation and static dispatch: the generic arm's best
-  case.
+  declared `+ Send`. Static dispatch and no additional boxed future for port
+  dispatch: the generic arm's best case. The service still sits behind `Arc`,
+  and the responder future is boxed by `async-trait` in every arm.
 - Arm H: the same generic `TasksResource` instantiated with
   `dyn DynTaskQueries`, through an application-owned reverse bridge. This is
   the case study's Table 2 shape (`TasksResource<dyn TaskCommands>`) and the
@@ -135,7 +136,7 @@ git diff --numstat "$base"..HEAD -- examples tests \
   | awk '{n+=$1-$2; f++} END {print n" net lines, "f" files"}'
 # Configuration.
 git diff --numstat "$base"..HEAD -- Cargo.toml Cargo.lock .config \
-  typos.toml typos.local.toml | awk '{n+=$1-$2; f++} END {print n" net lines, "f" files"}'
+  typos.toml typos.local.toml Makefile rust-toolchain.toml | awk '{n+=$1-$2; f++} END {print n" net lines, "f" files"}'
 # Documentation, excluding ExecPlans.
 git diff --numstat "$base"..HEAD -- docs README.md ':(exclude)docs/execplans' \
   | awk '{n+=$1-$2; f++} END {print n" net lines, "f" files"}'
@@ -193,23 +194,23 @@ silently applied.
 Budget revision (2026-12-03, publication and assessment review). Re-running
 this section's counting commands at the final head gives 5,660 net code lines
 across 52 files (exactly the 52-file budget after the two test-support files
-adapted for main's warm-up change), 44 net configuration lines across 3 files,
-and 1,078 net documentation lines across 12 files. The completion measurement
+adapted for main's warm-up change), 53 net configuration lines across 5 files,
+and 1,091 net documentation lines across 12 files. The completion measurement
 was 4,816/44; the publication repair and the assessment repair account for the
 difference. Earlier interim figures (5,265/49) predate the assessment repair,
 and the first 5,213/47 figure was miscomputed from a working-tree `git diff`
 that excluded new files; the plan's committed-diff command is authoritative. The
 `rust-src` line lives in `rust-toolchain.toml`, which this section's
-configuration command does not count, so configuration remains 44/3. The repair
-is contract work found by review: explicit storage failure, an enforced
-annotation tenant rule, failing-path tests for the composition root, an
-independent oracle and stronger table validation, and a deterministic
-`trybuild` environment. The arm comparison and the retained decision are
-unchanged. The question tool was attempted again at the assessment stage to put
-the overrun to the user and aborted without a prompt; the user's standing
-instruction to continue until completion or an intractable impasse remains the
-operative authority, and the measured realization is recorded here rather than
-silently applied.
+configuration command now counts `Makefile` and `rust-toolchain.toml`, so
+configuration is 53/5. The repair is contract work found by review: explicit
+storage failure, an enforced annotation tenant rule, failing-path tests for the
+composition root, an independent oracle and stronger table validation, and a
+deterministic `trybuild` environment. The arm comparison and the retained
+decision are unchanged. The question tool was attempted again at the assessment
+stage to put the overrun to the user and aborted without a prompt; the user's
+standing instruction to continue until completion or an intractable impasse
+remains the operative authority, and the measured realization is recorded here
+rather than silently applied.
 
 Authorized budget exception (2026-12-11). The plan owner authorized raising the
 code ceiling from 4,000 to 8,000 net lines, with the 52-file limit unchanged.
@@ -620,10 +621,12 @@ records the retained boundary.
 
 - Retained boundary: generic resource wiring is the documented default,
   `TasksResource<S: ?Sized + TaskQueries, A: ?Sized + TaskAnnotations>`.
-  Concrete storage avoids the forward bridge and allocation; the dyn
-  instantiation keeps the substitution seam. Arm E (`ErasedTasksResource`)
-  remains permitted where an application needs an object-safe, non-generic
-  constructor, but it is not the default.
+  Concrete storage avoids the forward bridge and the additional boxed future
+  for port dispatch; the service is still `Arc`-held and the responder future
+  is boxed by `async-trait` in every arm. The dyn instantiation keeps the
+  substitution seam. Arm E (`ErasedTasksResource`) remains permitted where an
+  application needs an object-safe, non-generic constructor, but it is not the
+  default.
 - H1: revised. Generic wiring authors no forwarding functions (Actix's façade
   has one per operation) and detects a missing dependency at compile time, no
   later than Actix's request-time 500 or Falcon's startup `TypeError`, but it
@@ -658,10 +661,10 @@ records the retained boundary.
   compile-fixture controls are linked, and the `EP-M2` checklist is consistent
   with the completion status. The budget record now uses the plan's own
   committed-diff command: 5,660 net code lines across 52 files, configuration
-  44/3, documentation 1,078/12.
+  53/5, documentation 1,091/12.
 - Budget: the code change is 5,660 net lines across 52 files against the 4,000
-  estimate and exactly at the 52-file budget; configuration (44/3) and
-  documentation (1,078/12) are within their budgets. The completion measurement
+  estimate and exactly at the 52-file budget; configuration (53/5) and
+  documentation (1,091/12) are within their budgets. The completion measurement
   before the review repairs was 4,816/44; the repairs' addition and the
   corrected counting are recorded under `Tolerances`, where the original
   deviation is also recorded.
@@ -978,9 +981,9 @@ shaped the interfaces and the `EP-M0` probe.
   named cases, and a deterministic generator-coverage test.
 - Rationale: the claim spans stores and requests; generated inputs find
   mapping disagreements that hand-picked rows miss. The oracle is computed from
-  the generated case's own tags and a `BTreeMap` lookup with a tenant
-  comparison; it never calls an arm, the application service, or the path
-  parser.
+  the generated request and store: it re-parses the principal and path with its
+  own grammar, resolves the stored task, and compares the tenant; it never
+  calls an arm, the application service, or the path parser.
 - Domain: generate the class first with `prop_oneof!` over
   `CaseClass::{Anonymous, BadPrincipal, Malformed, Found, CrossTenant, Missing}`,
   then build a store of 1–8 tasks over 3 tenants, an identity, and a path for
@@ -1856,7 +1859,7 @@ closed without its ADR before `EP-M4`.
   dependency-inclusive; comparator role counts and secondary measures are
   reported; the two later fixture controls are linked; the `EP-M2` checkbox is
   consistent with completion; and the budget record uses the plan's
-  committed-diff command (5,660/52 code, 44/3 configuration, 1,078/12
+  committed-diff command (5,660/52 code, 53/5 configuration, 1,091/12
   documentation). No arm shape or decision changed.
 - 2026-12-03: applied the follow-up assessment. Arm H's witnesses and the
   property now pass the annotation port through `dyn DynTaskAnnotations`, so
@@ -1874,7 +1877,7 @@ closed without its ADR before `EP-M4`.
   comparator sites and secondary measures; the plan's remaining 16-site figure
   is corrected to 17; and the measurement commit identifiers are the current
   post-rebase equivalents, with the rebase explained. The budget is 5,660/52
-  code, 44/3 configuration, and 1,078/12 documentation. The budget exception
+  code, 53/5 configuration, and 1,091/12 documentation. The budget exception
   and the decision-rule interpretation remain plan-owner decisions and are
   recorded as such.
 - 2026-12-11: the plan owner authorized raising the code ceiling to 8,000 net
@@ -1888,3 +1891,15 @@ closed without its ADR before `EP-M4`.
   the measurement commits again; the experiment ledger now carries Table 10,
   mapping the original, first-rebase, and current identifiers. No content or
   count changed.
+- 2026-12-11: applied the formal review findings. Documentation: reference and
+  index links wrapped, comparator sources moved to footnotes, the diagnostic-
+  only baseline route and item-scoped expectation guidance recorded, the
+  configuration count corrected to 53/5 including `Makefile` and
+  `rust-toolchain.toml`, the oracle and Arm G allocation claims corrected, and
+  the case-study experiment status updated. Tests: `failed_rows_are_rejected`
+  starts from the complete table, the preflight fixture pins `rust-src`, the
+  fixture helpers return their errors instead of panicking, and the
+  missing-dependency fixtures exercise their mounted re-exports so both
+  baselines contain only the intended `E0061` diagnostic. The Codex blanket
+  dead-code finding is dispositioned as the approved, pre-existing fixture
+  pattern; replacing it repository-wide is out of scope for this PR.

@@ -37,6 +37,7 @@ use peregrine_web::spike::{
     Method,
     PolicyEnforcer,
     RegisteredResource,
+    RegistrationError,
     RequestView,
     Resource,
     ResourceRunner,
@@ -205,18 +206,12 @@ impl PolicyEnforcer for PermitAuthenticated {
     async fn admit(&self, _request: AdmissionRequest<'_>) -> Decision { Decision::Permit }
 }
 
-/// Registers one resource for `GET`.
-///
-/// # Panics
-///
-/// Panics when the specimen resource does not register, which can only mean the
-/// fixture lost its enforcer or its policy changed.
-#[must_use]
-pub fn register_get(runner: &ResourceRunner, resource: Arc<dyn Resource>) -> RegisteredResource {
-    match runner.register(resource, Method::Get) {
-        Ok(registration) => registration,
-        Err(error) => panic!("the specimen resource must register: {error}"),
-    }
+/// Registers one resource for `GET`, returning the registration error.
+pub fn register_get(
+    runner: &ResourceRunner,
+    resource: Arc<dyn Resource>,
+) -> Result<RegisteredResource, RegistrationError> {
+    runner.register(resource, Method::Get)
 }
 
 /// One counting arm under test.
@@ -232,8 +227,10 @@ pub struct CountingArm {
 }
 
 /// Builds the three arms over their own counting ports.
-#[must_use]
-pub fn counting_arms(runner: &ResourceRunner, store: &Arc<MemoryTasks>) -> Vec<CountingArm> {
+pub fn counting_arms(
+    runner: &ResourceRunner,
+    store: &Arc<MemoryTasks>,
+) -> Result<Vec<CountingArm>, RegistrationError> {
     let [generic, over_erased, erased] = [
         counting_port(store),
         counting_port(store),
@@ -251,11 +248,14 @@ pub fn counting_arms(runner: &ResourceRunner, store: &Arc<MemoryTasks>) -> Vec<C
     ];
     resources
         .into_iter()
-        .map(|(name, resource, port)| CountingArm {
-            name,
-            port: Arc::clone(port),
-            annotations: Arc::clone(&annotations),
-            registration: register_get(runner, resource),
+        .map(|(name, resource, port)| {
+            let registration = register_get(runner, resource)?;
+            Ok(CountingArm {
+                name,
+                port: Arc::clone(port),
+                annotations: Arc::clone(&annotations),
+                registration,
+            })
         })
         .collect()
 }
@@ -290,20 +290,10 @@ pub async fn invoke_all(
 }
 
 /// Builds a current-thread runtime for a synchronous test body.
-///
-/// # Panics
-///
-/// Panics when the runtime cannot be built, which would mean the test host is
-/// unusable.
-#[must_use]
-pub fn current_thread_runtime() -> tokio::runtime::Runtime {
-    match tokio::runtime::Builder::new_current_thread()
+pub fn current_thread_runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-    {
-        Ok(runtime) => runtime,
-        Err(error) => panic!("a current-thread runtime must build: {error}"),
-    }
 }
 
 /// Returns the status and body of a responding outcome.

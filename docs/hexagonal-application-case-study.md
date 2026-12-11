@@ -275,8 +275,8 @@ These are normative design constraints, not discoveries proved by the review.
 
 ### 6.3. Experiments and decision rules
 
-The experiments are architecture tests independent of compiler adoption. They
-remain planned, with no pass claimed by this document.
+The experiments are architecture tests independent of compiler adoption. E1 has
+run and its result is recorded below; E2–E5 remain planned.
 
 | Hypothesis                                                                  | Experiment and evidence                                                                                                                                                                                                                                                                            | Rejection or revision condition                                                                                                                         | Roadmap      |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |

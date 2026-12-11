@@ -647,7 +647,10 @@ both bridges' boxed futures, and in the `async-trait` responder future.
 
 Fixtures. `tests/ui/service_injection/` holds the reviewed compile fixtures. A
 `.stderr` baseline records the pinned compiler's diagnostic; accept an update
-only after confirming a real contract change, and never use
+only after confirming a real contract change. A diagnostic-only wording change
+from a pinned toolchain update is a permitted contract-preserving update: the
+reviewer inspects the new diagnostic and confirms that the intended compile
+failure remains, and only then accepts the regenerated baseline. Never use
 `TRYBUILD=overwrite` as a shortcut for a passing gate. The contract binary is
 in the `nested-cargo-builds` group and warms before timed tests (NC-010).
 Because some diagnostics quote the standard library, the pinned toolchain
@@ -666,9 +669,9 @@ Measurement commits. Measurement commits carry an
 `E1-Measurement: <scenario>/<shared|G|H|E>` trailer. Count files and sites with
 `git show --numstat --format= <commit> -- examples/service_injection` and by
 reading the same diff; do not rewrite a measurement commit, add a corrected
-tagged commit instead. A shared port that no arm consumes yet may carry a
-module-scoped `#![expect(dead_code, reason = ...)]` until its first consumer
-removes it.
+tagged commit instead. A shared port that no arm consumes yet may carry an
+item-scoped `#[expect(dead_code, reason = ...)]` on the port until its first
+consumer removes it.
 
 Focused validation:
 

@@ -130,7 +130,8 @@ async fn each_arm_answers_through_its_own_injected_service() {
             name: "G",
             port: &acme_port,
             annotations: &acme_annotations,
-            registration: register_get(&runner, acme_resource),
+            registration: register_get(&runner, acme_resource)
+                .expect("the specimen resource must register"),
             dependency: acme_dependency,
             principal: "acme:ada",
             expected_title: SAMPLE_TITLE,
@@ -139,7 +140,8 @@ async fn each_arm_answers_through_its_own_injected_service() {
             name: "H",
             port: &globex_port,
             annotations: &globex_annotations,
-            registration: register_get(&runner, globex_resource),
+            registration: register_get(&runner, globex_resource)
+                .expect("the specimen resource must register"),
             dependency: globex_dependency,
             principal: "globex:bob",
             expected_title: "Globex plan",
@@ -148,7 +150,8 @@ async fn each_arm_answers_through_its_own_injected_service() {
             name: "E",
             port: &initech_port,
             annotations: &initech_annotations,
-            registration: register_get(&runner, initech_resource),
+            registration: register_get(&runner, initech_resource)
+                .expect("the specimen resource must register"),
             dependency: initech_dependency,
             principal: "initech:carol",
             expected_title: "Initech plan",

@@ -127,7 +127,8 @@ async fn assert_outage_answers(
     outage: &str,
 ) {
     for (name, resource) in resources {
-        let registration = register_get(runner, resource);
+        let registration =
+            register_get(runner, resource).expect("the specimen resource must register");
         let outcome = invoke_one(runner, &registration, Some("acme:ada"), "/tasks/7").await;
         let Some((status, body)) = status_and_body(&outcome) else {
             panic!("arm {name} must respond");
@@ -251,22 +252,30 @@ fn disagreeing_arms_are_rejected() {
 /// Checks that the composition root rejects a table with a failed invocation.
 #[test]
 fn failed_rows_are_rejected() {
-    let rows = [OutcomeRow::new(
-        "found",
-        "G",
+    let runtime = current_thread_runtime().expect("a current-thread runtime must build");
+    let mut rows = runtime
+        .block_on(demonstrate())
+        .expect("the demonstration must agree");
+    let failed = rows.first_mut().expect("the table must have rows");
+    *failed = OutcomeRow::new(
+        failed.case(),
+        failed.arm(),
         ArmOutcome::Failed(String::from("boom")),
-    )];
+    );
     let error = validate_rows(&rows).expect_err("a failed invocation must be rejected");
+    let DemonstrationError::InvalidTable { message } = error else {
+        panic!("expected an invalid-table error");
+    };
     assert!(
-        matches!(error, DemonstrationError::InvalidTable { .. }),
-        "expected an invalid-table error, got {error:?}"
+        message.contains("failed invocation"),
+        "the error must name the failed invocation, got {message}"
     );
 }
 
 /// Checks that the composition root rejects a case with a missing arm row.
 #[test]
 fn incomplete_cases_are_rejected() {
-    let runtime = current_thread_runtime();
+    let runtime = current_thread_runtime().expect("a current-thread runtime must build");
     let mut rows = runtime
         .block_on(demonstrate())
         .expect("the demonstration must agree");
@@ -287,7 +296,7 @@ fn incomplete_cases_are_rejected() {
 /// exactly one defect, so a failure cannot be caused by an earlier check.
 #[test]
 fn malformed_tables_are_rejected() {
-    let runtime = current_thread_runtime();
+    let runtime = current_thread_runtime().expect("a current-thread runtime must build");
     let complete = runtime
         .block_on(demonstrate())
         .expect("the demonstration must agree");

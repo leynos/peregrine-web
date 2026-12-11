@@ -56,7 +56,7 @@ proptest! {
     /// Every arm produces the oracle's outcome for every generated case.
     #[test]
     fn every_arm_matches_the_oracle(case in case_strategy()) {
-        let runtime = current_thread_runtime();
+        let runtime = current_thread_runtime().expect("a current-thread runtime must build");
         let observed = runtime.block_on(run_arms(&case));
         let expected = oracle(&case);
         for (index, outcome) in observed.iter().enumerate() {

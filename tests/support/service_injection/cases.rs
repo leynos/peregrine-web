@@ -320,7 +320,8 @@ pub async fn run_arms(case: &GeneratedCase) -> Vec<Normalized> {
     let view = RequestView::new(Method::Get, &case.path, &headers, identity.as_ref());
     let mut observed = Vec::new();
     for resource in resources {
-        let registration = register_get(&runner, resource);
+        let registration =
+            register_get(&runner, resource).expect("the specimen resource must register");
         let mut body = adapt_body(Empty::<Bytes>::new());
         observed.push(normalize(
             runner.invoke(&registration, view, &mut body).await,

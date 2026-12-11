@@ -221,4 +221,6 @@ off and on) without changing the shapes:
 - [Hexagonal application case study](../hexagonal-application-case-study.md)
 - [ADR 004: Application port boundaries](adr-0004-application-port-boundaries.md)
 - [ADR 007: Resource-policy and body-erasure boundary](adr-0007-resource-policy-and-body-erasure-boundary.md)
-- [ExecPlan: Compare concrete and erased service injection](../execplans/1-3-1-compare-concrete-and-erased-service-injection.md)
+- [ExecPlan: Compare concrete and erased service injection][execplan]
+
+[execplan]: ../execplans/1-3-1-compare-concrete-and-erased-service-injection.md

@@ -15,11 +15,12 @@ mod outbound;
 use std::sync::Arc;
 
 use application::{AnnotationService, TaskService, Timestamp};
-use http_adapter::TasksResource;
+use http_adapter::{ErasedTasksResource, TasksResource};
 use outbound::{FixedClock, MemoryAnnotations, MemoryTasks};
 use peregrine_web::spike::Resource;
 
 fn main() {
+    witness_exports();
     let store = Arc::new(MemoryTasks::new([]));
     let clock = Arc::new(FixedClock::new(Timestamp::new(1_700_000_000)));
     let service = Arc::new(TaskService::new(store, clock));
@@ -28,4 +29,9 @@ fn main() {
             TasksResource::<_, AnnotationService<MemoryAnnotations, MemoryTasks>>::new(
             service,
         ));
+}
+
+/// Exercises the mounted modules' re-exports so mounting them does not warn.
+fn witness_exports() {
+    let _: Option<ErasedTasksResource> = None;
 }
