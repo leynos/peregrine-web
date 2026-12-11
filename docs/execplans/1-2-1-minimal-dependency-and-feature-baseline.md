@@ -5,8 +5,11 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT (expert review and 1.3.1 coordination applied; awaiting user
-approval)
+Status: DRAFT (expert review, 1.3.1 coordination, and the Q-INSTA and Q-YAML
+answers applied; awaiting user approval)
+
+Stacked on: branch `replace-serde-yaml-with-serde-saphyr`, the prerequisite
+pull request that replaces `serde_yaml` with `serde-saphyr` (D13).
 
 Branch: `1-2-1-minimal-dependency-and-feature-baseline`
 
@@ -78,14 +81,20 @@ unused.
 - No runtime (`[dependencies]`) addition, removal, requirement change, or
   feature change. A runtime floor found dishonest in `EP-M3` is an escalation,
   not an automatic raise.
-- The only authorized new direct dependency is the development dependency
-  `semver = "1.0.28"` (licence `MIT OR Apache-2.0`). It is already resolved
-  transitively through `rstest-bdd-macros`, so it adds no package to
-  `Cargo.lock`. Any other new crate requires escalation. The one coordinated
-  exception is `insta`: if PR #55 (roadmap 1.3.1) has merged first, its
-  `insta = { version = "1.49.0", default-features = false }` declaration is
-  part of the baseline this task records, not an admission by this task (see
-  "Coordination with 1.3.1").
+- Two new direct dependencies are authorized, both development dependencies:
+  - `semver = "1.0.28"` (licence `MIT OR Apache-2.0`). It is already resolved
+    transitively through `rstest-bdd-macros`, so it adds no package to
+    `Cargo.lock`.
+  - `insta = { version = "1.49.0", default-features = false }` (licence
+    `Apache-2.0`), for the one snapshot in D11. The declaration is identical
+    to the one PR #55 (roadmap 1.3.1) uses. If PR #55 has merged first, the
+    declaration is already on `main` and this task only extends its record
+    (see "Coordination with 1.3.1").
+
+  Any other new crate requires escalation.
+- `serde-saphyr` is part of the base, not a change by this task: the
+  prerequisite pull request replaced `serde_yaml` with it (D13). This task
+  records it and does not change its declaration.
 - The only authorized new host tool is `cargo-deny` 0.20.2 (licence
   `MIT OR Apache-2.0`, published 2026-07-09, `rust-version` 1.88.0), with its
   version recorded once in `tools/cargo-deny/VERSION`. It is already installed
@@ -143,8 +152,10 @@ conflict in `Decision log`, and escalate.
 
 ## Tolerances (exception triggers)
 
-Comparison base: the merge base with `origin/main` (currently `424eddc`, after
-`main` was merged into this branch on 2026-12-03). Count with:
+Comparison base: the tip of the prerequisite branch
+`replace-serde-yaml-with-serde-saphyr` while this branch is stacked on it, and
+the merge base with `origin/main` once the prerequisite has merged (substitute
+the base in the command below). Count with:
 
 ```sh
 git diff --numstat "$(git merge-base HEAD origin/main)" -- . \
@@ -177,9 +188,9 @@ review found affected:
   the feature file (about 40), updates to six existing workflow and Make
   contract files (about 160), the `deny` and floors Make recipes (about 30),
   and the floors script (about 120). The limit allows about 25% contingency.
-- Configuration, about 235 lines: metadata records for 25 dependencies, or 26
-  if PR #55 has merged first with `insta` (about 130), `deny.toml` (about 55),
-  the floors workflow (about 45), CI additions (about 10), and the version file.
+- Configuration, about 240 lines: metadata records for 26 dependencies,
+  including `insta` (about 135), `deny.toml` (about 55), the floors workflow
+  (about 45), CI additions (about 10), and the version file.
 - Documentation, about 520 lines: the baseline record (about 230), ADR 008
   (about 110), and updates to seven live documents (about 180).
 
@@ -191,9 +202,10 @@ Limits:
 - Configuration: stop and escalate above 300 net lines.
 - Documentation: stop and escalate above 650 net lines.
 - Interface: any change under `src/` requires escalation.
-- Dependencies: any direct dependency beyond `semver` (dev), or any runtime
-  dependency change, requires escalation. An `insta` declaration that arrives
-  from `main` through PR #55 is recorded, not escalated.
+- Dependencies: any direct dependency beyond `semver` and `insta` (both
+  dev), or any runtime dependency change, requires escalation.
+- Snapshots: more than one snapshot file, or a snapshot that changes after an
+  unrelated edit, requires escalation (D11).
 - Floors: if more than three development floors must be raised, or any runtime
   floor, stop and escalate; that many dishonest floors calls for a wider review.
 - Licences: if a resolved package needs a licence outside the pre-approved
@@ -205,8 +217,8 @@ Limits:
   cause, stop and escalate.
 - Time: if a milestone takes more than four hours of active work, stop and
   escalate.
-- Ambiguity: if the `insta` deviation (D11) or an open question below is
-  contested during implementation, stop and present the options.
+- Ambiguity: if a decision below is contested during implementation, stop and
+  present the options.
 
 ## Risks
 
@@ -222,10 +234,12 @@ Limits:
   the package that forced any lift; the floors workflow is not a required check;
   `docs/developers-guide.md` names the maintainer (`leynos`) as triage owner
   and gives the runbook.
-- R3: `serde_yaml` 0.9.34 is published as `+deprecated` and is used by 15 test
-  files. Severity: medium for maintenance, low for this task (development
-  only). Likelihood: certain. Mitigation: record it in its metadata and the
-  baseline record; propose replacement as a separate follow-up (D13).
+- R3: closed. `serde_yaml` 0.9.34 was published as `+deprecated`; the
+  prerequisite pull request replaced it with `serde-saphyr` 3.0.0 (D13).
+  Residual risk: this plan is stacked on that pull request, so a change
+  requested there can move the base. Severity: low. Likelihood: low. Mitigation:
+  `EP-M0` re-reads the merged `Cargo.toml` and `Cargo.lock` before any record
+  or count is written.
 - R4: Adding CI steps and Make goals breaks closed-world contract tests that
   allow only known steps and goals. Affected owners at `424eddc`:
   - `tests/support/act_workflow_policy.rs`: `known_step` pins each step's
@@ -288,6 +302,13 @@ Limits:
 - [x] (2026-12-03) Merged `main` (`424eddc`) into the branch; applied the
   coordination note from the 1.3.1 planning session (PR #55); re-verified the
   changed gates, CI route, and contract owners.
+- [x] (2026-12-11) Q-YAML answered: `serde_yaml` replaced by `serde-saphyr`
+  3.0.0 in a prerequisite pull request (branch
+  `replace-serde-yaml-with-serde-saphyr`, from `main` at `b658af5`), with
+  `make check-fmt`, `make lint`, and `make test` passing (358 tests). This
+  branch was rebased onto it, without the earlier merge commit, to form a stack.
+- [x] (2026-12-11) Q-INSTA answered: the contract test gains one `insta`
+  snapshot (D11); plan revised.
 - [ ] Plan approved by the user.
 - [ ] `EP-M0` Merge order with PR #55 determined; baseline gates recorded on
   the unchanged base.
@@ -304,7 +325,7 @@ Limits:
   closing paragraph. Impact: this task writes a new, living record.
 - Observation: `docs/developers-guide.md` "The experimental spike module"
   lists the spike's development dependencies but omits `camino`, `cap-std`,
-  `mockable`, `serde`, `serde_yaml`, and `toml`, which serve the contract
+  `mockable`, `serde`, the YAML parser, and `toml`, which serve the contract
   tests. Impact: `EP-M5` replaces that list with a pointer to the register.
 - Observation: the RustSec database at
   `~/.cargo/advisory-dbs/advisory-db-3157b0e258782691` was last updated
@@ -358,6 +379,27 @@ Limits:
   No dependency declaration or `Cargo.lock` entry changed. Evidence:
   `git diff --stat 0155d04 424eddc`. Impact: the constraints, R4, D2, D3, D8,
   `EP-M2`, and `EP-M3` were updated; Q-PUBLISH is answered.
+- Observation: `serde-saphyr` 3.0.0 has no dynamic value type. Evidence: the
+  prerequisite pull request, where the workflow and Make contract tests now
+  deserialize YAML into `serde_json::Value`. Impact: `serde_json` is no longer
+  used by `tests/resource_policy_example_executable.rs` alone, so its `used-by`
+  list must be re-derived in `EP-M1`.
+- Observation: `serde-saphyr` words a duplicate mapping key as "duplicate
+  mapping key: NAME", where `serde_yaml` said "duplicate entry". Duplicate keys
+  are still rejected with the parser's error type. Evidence:
+  `tests/support/act_workflow_contract_tests.rs`. Impact: none for this task.
+- Observation: the replacement changed the resolved graph. `serde_yaml`,
+  `unsafe-libyaml`, and `ryu` left; `serde-saphyr`, `granit-parser`,
+  `annotate-snippets`, `anstyle`, `arraydeque`, `base64`, `core_detect`,
+  `encoding_rs`, `encoding_rs_io`, `multiversion_no_op`, `nohash-hasher`, and
+  `simdutf8` arrived. `Cargo.lock` now holds 234 non-root packages.
+  `encoding_rs` is licensed `(Apache-2.0 OR MIT) AND BSD-3-Clause`. Evidence:
+  `git diff b658af5 -- Cargo.lock` on the prerequisite branch. Impact: D4's
+  allow-list already contains `BSD-3-Clause`; the planning probes that counted
+  packages and fetched platforms predate this change, so `EP-M2` re-derives
+  them. `main` also moved from `424eddc` to `b658af5` (#89 and #90, vendored
+  `uv_gate` and nested-build warm-ups outside nextest's kill timers); `EP-M0`
+  re-checks the R4 owners against it.
 
 ## Decision log
 
@@ -491,19 +533,30 @@ Limits:
   from the 1.3.1 coordination note.
 - D10. Decision: no Verus proof and no Kani harness in this task. See
   "Formal verification decision". Date/Author: 2026-11-14, planning agent.
-- D11. Decision: 1.2.1's own contract test uses no `insta` snapshots. This is
-  a recorded deviation from `AGENTS.md`'s snapshot guidance, scoped to this
-  task's tests, for the user to accept or reject at approval. It is not a
-  repository-wide rejection of `insta`: roadmap 1.3.1 (PR #55) admits `insta`
-  1.49.0 for its own outcome-table snapshot, and this task's admission route
-  must accept that. The contract's diagnostics are one plain-text format whose
-  exact wording is not a contract; what matters is which crate and which rule
-  fail, which `googletest` matchers assert directly. If the user prefers a
-  snapshot here too, `EP-M1` uses `insta` (admitted by PR #55 if it merged
-  first, or admitted here through the admission procedure with the same
-  declaration) and snapshots one combined report alongside the semantic
-  assertions. Date/Author: 2026-11-14, planning agent; reworded after expert
-  review; scoped to 1.2.1's tests on 2026-12-03.
+- D11. Decision: the contract test has exactly one `insta` snapshot, of the
+  combined diagnostic report for one fixture manifest that breaks every rule
+  once. The user answered Q-INSTA with "use a snapshot if it is appropriate per
+  the guidance", and it is appropriate here: the report is diagnostic output
+  with one variant per rule (unrecorded declaration, orphan record, non-caret
+  requirement, unreviewed form, missing or superfluous `feature-rationale`,
+  missing `used-by` path, optional dependency), which is the multivariant case
+  `AGENTS.md` names. The snapshot fixes how the variants read together and in
+  what order; it does not replace the semantic assertions. Conditions:
+  - The input is an inline fixture manifest, never the real `Cargo.toml`, so
+    the snapshot does not change when a dependency is added or bumped.
+  - The report is sorted by table, then crate, then rule, and contains no
+    absolute path, version resolved from the registry, or timestamp, so there
+    is nothing to normalize.
+  - Every rule in the snapshot also has a `googletest` assertion naming the
+    crate and the rule, so a business-rule regression fails a semantic test
+    and not only the snapshot.
+  - Nothing else is snapshotted. The requirement tables, the property, and the
+    real-manifest checks have a single expected value each, so they use plain
+    assertions.
+
+  `insta` is admitted here with PR #55's exact declaration (D16). Date/Author:
+  2026-11-14, planning agent; reworded after expert review; scoped to 1.2.1's
+  tests on 2026-12-03; reversed on 2026-12-11 by the user's Q-INSTA answer.
 - D12. Decision: ADR 008, "Maintain the dependency and licence baseline", with
   status "Accepted as the repository's dependency-admission policy. It does not
   answer terms of reference Q5 or make a support commitment.", following ADR
@@ -515,11 +568,21 @@ Limits:
   `docs/developers-guide.md`. The number 008 is fixed by agreement with the
   1.3.1 plan (PR #55), whose ADR is 009; this task never takes 009.
   Date/Author: 2026-11-14, planning agent; revised after expert review.
-- D13. Decision: keep `serde_yaml` 0.9.34 for now, record it as deprecated
-  upstream, and propose its replacement as a separate follow-up. Rationale:
-  replacing it touches 15 test files that parse workflows and Make output, an
-  unrelated change that would obscure this task's diff. Date/Author:
-  2026-11-14, planning agent.
+- D13. Decision: `serde_yaml` is replaced by `serde-saphyr` in a prerequisite
+  pull request stacked under this one, so the baseline never records a
+  deprecated crate. The declaration is:
+
+  ```toml
+  serde-saphyr = { version = "3.0.0", default-features = false, features = ["deserialize", "serialize"] }
+  ```
+
+  Rationale: the user answered Q-YAML with "use `serde-saphyr`; replace it now,
+  as a prerequisite". Keeping the replacement in its own pull request keeps
+  this task's diff to the baseline itself. The register entry for
+  `serde-saphyr` carries a `feature-rationale` (defaults are off; `deserialize`
+  parses workflows, `serialize` writes the derived smoke workflow in
+  `tests/support/act_workflow_smoke.rs`). Date/Author: 2026-11-14, planning
+  agent; reversed on 2026-12-11 by the user's Q-YAML answer.
 - D14. Decision: put the contract in one test binary,
   `tests/dependency_baseline.rs`, whose support files are child modules loaded
   with `#[path]`, and bind the BDD scenarios in the same binary. Rationale: the
@@ -538,43 +601,52 @@ Limits:
   Dependabot"). Date/Author: 2026-11-14, planning agent; added after expert
   review.
 - D16. Decision: make the work independent of merge order with PR #55 (roadmap
-  1.3.1), matching that plan's section "Coordination with 1.2.1 (PR #56)".
-  - If PR #55 merges first, `main` carries
-    `insta = { version = "1.49.0", default-features = false }` under
-    `[dev-dependencies]`. This task then records it with exactly these
-    strings, agreed with the 1.3.1 plan:
+  1.3.1), matching that plan's section "Coordination with 1.2.1 (PR #56)". Both
+  tasks now use `insta` (D11), with the same declaration,
+  `insta = { version = "1.49.0", default-features = false }`. Whichever merges
+  first adds the declaration; the second leaves it untouched. `main` must end
+  with this record once both have merged:
 
-    ```toml
-    [package.metadata.dependency-baseline.dev-dependencies.insta]
-    purpose = "snapshot of the E1 service-injection outcome table"
-    used-by = ["tests/service_injection.rs"]
-    feature-rationale = "default colour-output feature unused; plain-text snapshots only"
-    ```
+  ```toml
+  [package.metadata.dependency-baseline.dev-dependencies.insta]
+  purpose = "snapshots of the dependency-baseline report and the E1 service-injection outcome table"
+  used-by = ["tests/dependency_baseline.rs", "tests/service_injection.rs"]
+  feature-rationale = "default colour-output feature unused; plain-text snapshots only"
+  ```
 
-    It includes `insta` and `similar` (both `Apache-2.0`) in the licence review
-    and `insta` in the floors evidence. Where the 1.3.1 ledger already holds
-    these facts, this task copies them rather than re-deriving them.
-  - If this task merges first, the admission procedure in
-    `docs/developers-guide.md` must work for a single development dependency:
-    declare it, add its record, extend the licence review, and pass `make deny`
-    and `make check-dependency-floors` without widening the allow-list or
-    raising another floor. 1.3.1 then follows that procedure for `insta`.
-    `EP-M1` and `EP-M5` acceptance prove the route with `insta`'s exact
-    declaration and record.
+  - If PR #55 merges first, `main` already carries the declaration. This task
+    writes the record above, and includes `insta` and `similar` (both
+    `Apache-2.0`) in the licence review and `insta` in the floors evidence.
+    Where the 1.3.1 ledger already holds these facts, this task copies them
+    rather than re-deriving them.
+  - If this task merges first, it adds the declaration and writes the record
+    with only its own use:
+    `purpose = "snapshot of the dependency-baseline report"` and
+    `used-by = ["tests/dependency_baseline.rs"]`, with the same
+    `feature-rationale`. 1.3.1 then extends `purpose` and `used-by` to the
+    record above, and adds nothing to the licence review or floors evidence
+    beyond confirming them.
 
-  Rationale: neither roadmap task requires the other, so the plans agree on
-  identical record fields and keep both orders cheap. Date/Author: 2026-12-03,
-  planning agent, from the 1.3.1 planning session's coordination note.
+  The admission procedure in `docs/developers-guide.md` must still work for a
+  single development dependency: declare it, add its record, extend the licence
+  review, and pass `make deny` and `make check-dependency-floors` without
+  widening the allow-list or raising another floor. This task's own admission of
+  `insta` (or, if PR #55 merged first, of `semver`) is the worked proof of
+  that route.
 
-Open questions for the user (not blocking implementation):
+  Rationale: neither roadmap task requires the other, so the plans agree on one
+  declaration and one final record and keep both orders cheap. Date/Author:
+  2026-12-03, planning agent, from the 1.3.1 planning session's coordination
+  note; revised 2026-12-11 because this task now uses `insta` too, which
+  changes the agreed `purpose` and `used-by` strings. The 1.3.1 plan must
+  mirror this change.
 
-- Q-YAML: should the `serde_yaml` replacement become a roadmap task or a
-  GitHub issue?
-- Q-INSTA: for 1.2.1's own contract test only, accept D11's deviation, or add
-  one `insta` snapshot? Admitting `insta` for 1.3.1 is already agreed.
+No question is open. Closed questions:
 
-Q-PUBLISH is closed: `main` added `publish = false` in #87 (RT-025), so this
-task records the key rather than deciding it.
+- Q-YAML: answered 2026-12-11; see D13.
+- Q-INSTA: answered 2026-12-11; see D11.
+- Q-PUBLISH: `main` added `publish = false` in #87 (RT-025), so this task
+  records the key rather than deciding it.
 
 ## Outcomes & retrospective
 
@@ -585,10 +657,13 @@ to `COMPLETE`.
 ## Context and orientation
 
 Inspected base revision: `424eddc` ("Mark the unpublished crate publish = false
-(RT-025) (#87)"), merged into this branch on 2026-12-03. The original
-reconnaissance used `0155d04`; the dependency declarations and `Cargo.lock` are
-identical at both. Line numbers refer to `424eddc`; relocate symbols with
-`rg -n '<symbol>'`.
+(RT-025) (#87)"). The original reconnaissance used `0155d04`; the dependency
+declarations and `Cargo.lock` are identical at both. Line numbers refer to
+`424eddc`; relocate symbols with `rg -n '<symbol>'`. Since 2026-12-11 the
+branch sits on the prerequisite branch `replace-serde-yaml-with-serde-saphyr`,
+which starts from `main` at `b658af5` and changes `Cargo.toml`, `Cargo.lock`,
+and 15 test files. Dependency facts below describe that stacked base; other
+statements tied to `424eddc` are re-checked in `EP-M0`.
 
 ### The crate and its dependencies
 
@@ -604,29 +679,32 @@ Runtime dependencies, all plain caret requirements and all used only by
 `src/spike/`: `async-trait = "0.1.92"`, `bytes = "1.12.1"`, `http = "1.5.0"`,
 `http-body = "1.1.0"`, `http-body-util = "0.1.5"`, `thiserror = "2.0.21"`.
 
-Development dependencies (18 today; 19 with `semver`), all plain caret
-requirements:
+Development dependencies (18 today; 20 with `semver` and `insta`), all plain
+caret requirements:
 
 - Contract-test infrastructure: `camino`, `cap-std`
   (`features = ["fs_utf8"]`), `mockable` (`default-features = false`, used only
   by `tests/clippy_lint_contract.rs`), `rstest` (`default-features = false`),
   `proptest`, `serde` (`features = ["derive"]`, used by
-  `tests/support/act_workflow_model.rs`), `serde_yaml` (15 test files), and
-  `toml`.
+  `tests/support/act_workflow_model.rs`), `serde-saphyr`
+  (`default-features = false`, `features = ["deserialize", "serialize"]`, 12
+  test files), and `toml`.
 - Spike witnesses: `googletest`, `pretty_assertions`, `hyper`
   (`features = ["http1", "server"]`) and `hyper-util` (`features = ["tokio"]`)
   in `tests/support/spike/network.rs` only, `serde_json` in
-  `tests/resource_policy_example_executable.rs` only, `trybuild` in
+  `tests/resource_policy_example_executable.rs` and, as the value type for
+  parsed YAML, in the workflow contract tests, `trybuild` in
   `tests/ownership_contract.rs` only, `tokio` (seven features), `rstest-bdd`,
   and `rstest-bdd-macros`. `rstest-bdd` has no direct `use`; the macros expand
   to paths in it, so it stays.
 
-If PR #55 (roadmap 1.3.1) has merged first, a twentieth development dependency,
-`insta = { version = "1.49.0", default-features = false }`, is present
-(decision D16). It brings two new packages, `insta` and `similar` (both
+The twentieth development dependency,
+`insta = { version = "1.49.0", default-features = false }`, is added by this
+task or is already present if PR #55 (roadmap 1.3.1) merged first (decisions
+D11 and D16). It brings two new packages, `insta` and `similar` (both
 `Apache-2.0`), and reuses the locked `once_cell` and `tempfile`.
 
-`Cargo.lock` resolves 225 non-root packages. Versions above floors include
+`Cargo.lock` resolves 234 non-root packages. Versions above floors include
 `camino` 1.2.6, `proptest` 1.11.0, `serde` 1.0.229, and `toml` 1.1.6. Duplicate
 names (`getrandom`, `io-lifetimes`, `r-efi`, `syn`, `thiserror`,
 `thiserror-impl`, `toml`, `windows-sys`) are all transitive.
@@ -709,10 +787,16 @@ section "Coordination with 1.2.1 (PR #56)" mirrors decision D16 here. Neither
 task requires the other, so either may merge first. The agreements are:
 
 - ADR 008 belongs to this task and ADR 009 to 1.3.1.
-- 1.3.1 admits `insta` 1.49.0 with default features off, for one snapshot in
-  `tests/service_injection.rs`. Whichever plan merges second records it in the
-  in-manifest register, the licence review, and the floors evidence, using the
-  record strings in D16.
+- Both tasks use `insta` 1.49.0 with default features off: 1.3.1 for one
+  snapshot in `tests/service_injection.rs`, this task for one snapshot in
+  `tests/dependency_baseline.rs` (D11). Whichever merges first adds the
+  declaration. The register, the licence review, and the floors evidence are
+  written by this task in either order; D16 gives the record strings for each
+  order and the final record.
+- `serde_yaml` is gone before either task records anything: the prerequisite
+  pull request replaced it with `serde-saphyr` (D13). If PR #55 merges before
+  the prerequisite, any YAML parsing it adds must be migrated when the
+  prerequisite is rebased.
 - This task's `EP-M4` narrowing keeps the features 1.3.1 uses (see
   `Constraints`).
 - 1.3.1 adds no `[features]` table, optional dependency, `build.rs`, runtime
@@ -943,14 +1027,32 @@ repository:
   `tests/dependency_baseline/records.rs`, and
   `tests/features/dependency_baseline.feature`.
 - Evidence: red, before any record exists, `records_match_declarations` fails
-  listing all 25 declarations (26 with `insta`) as unrecorded; green after the
-  records are written.
+  listing all 26 declarations as unrecorded; green after the records are
+  written.
 - Non-vacuity: fixture cases must reject an unrecorded declaration, an orphan
   record, an empty `purpose`, a `used-by` path that does not exist, a missing
   `feature-rationale` for `default-features = false`, a superfluous one for a
   default declaration, a crate present in both `dependencies` and
   `dev-dependencies` with only one record, and an `optional` declaration; each
   diagnostic names the crate and rule.
+
+The combined diagnostic report (D11):
+
+- Method: one `insta` snapshot, `assert_snapshot!`, of the report for an
+  inline fixture manifest that breaks each rule once, paired with the per-rule
+  `googletest` assertions above.
+- Rationale: the report is multivariant diagnostic output; the snapshot shows
+  a reviewer every variant and its ordering in one place, which a list of
+  substring assertions does not.
+- Artefact: the test `combined_report_reads_as_recorded` in
+  `tests/dependency_baseline/records.rs` and one file under
+  `tests/dependency_baseline/snapshots/`.
+- Evidence: red, the first run fails with a pending `.snap.new` file; review
+  it, accept it with `INSTA_UPDATE=always` on that one test (or
+  `cargo insta accept` where installed), and commit the `.snap` file. CI runs
+  with `insta`'s default, which never writes snapshots under `CI=true`.
+- Non-vacuity: reordering two diagnostics, or renaming one rule, in a scratch
+  edit must fail the snapshot. A change to the real `Cargo.toml` must not.
 
 `INV-LICENCE`:
 
@@ -984,14 +1086,15 @@ repository:
   `Cargo.lock`).
 - Non-vacuity: in a scratch edit of the working tree, never committed:
   (a) lower a floor below a version some other package requires (candidate:
-  `serde = "1.0.100"`, which `serde_yaml` 0.9.34 is expected to lift; confirm
-  by reading its manifest, and if it is not lifted try `serde_json`); the
-  script must fail naming the lifted crate and the package that forced it. (b)
-  Lower a floor below a version whose API the code uses, choosing the crate and
-  version from that crate's changelog in the Cargo registry cache; the type
-  check must fail with a compile error (E0425, E0432, E0433, or E0599), not a
-  resolution error. Record both transcripts, then restore `Cargo.toml` with
-  `git checkout -- Cargo.toml`.
+  `serde = "1.0.100"`, which `serde_json` is expected to lift; confirm by
+  reading its manifest in the Cargo registry cache, and if it is not lifted
+  pick another pair the same way, because `serde-saphyr` requires only
+  `serde = "1"`); the script must fail naming the lifted crate and the package
+  that forced it. (b) Lower a floor below a version whose API the code uses,
+  choosing the crate and version from that crate's changelog in the Cargo
+  registry cache; the type check must fail with a compile error (E0425, E0432,
+  E0433, or E0599), not a resolution error. Record both transcripts, then
+  restore `Cargo.toml` with `git checkout -- Cargo.toml`.
 
 ### Formal verification decision
 
@@ -1049,8 +1152,12 @@ implemented red-first in `EP-M1`.
 
 ### `EP-M0` determine merge order and record the baseline gates
 
-Merge the latest `origin/main` into the branch. Determine whether PR #55
-(roadmap 1.3.1) has merged with `rg -n '^insta' Cargo.toml` and
+Confirm the prerequisite pull request (`serde-saphyr`, D13) has merged, with
+`rg -n 'serde-saphyr|serde_yaml' Cargo.toml`: the first must be present and the
+second absent. If it has not merged, stop; this task does not start on an
+unmerged base. Then restack onto the latest `origin/main` with `gh stack sync`
+(or a rebase), keeping history linear. Determine whether PR #55 (roadmap 1.3.1)
+has merged with `rg -n '^insta' Cargo.toml` and
 `git log --oneline origin/main -- Cargo.toml`, and record in `Progress` which
 branch of D16 applies. If it has merged, also confirm that
 `docs/adrs/adr-0009-resource-service-storage.md` exists and that no
@@ -1066,7 +1173,7 @@ plan changes, apart from the merge.
 ### `EP-M1` manifest contract and in-manifest register
 
 Assigned: `REQ-CARET`, `REQ-FORM`, `REQ-REGISTER`, `REQ-FEATURES`; D5–D7, D11,
-D14.
+D14, D16.
 
 Before writing helpers, confirm with
 `rg -n 'dev-dependencies|dependencies' tests/support` that no existing support
@@ -1085,13 +1192,14 @@ Red, in order, each run with `cargo nextest run --test dependency_baseline`:
    manifest, the negative fixture tables, the property, and the four BDD
    scenarios with their feature file.
 
-Green: add `semver = "1.0.28"` to `[dev-dependencies]`; implement
-`requirement.rs` (classification), `manifest.rs` (extraction and table checks),
-and `records.rs` (record parsing and comparison). Then write the records under
+Green: add `semver = "1.0.28"` to `[dev-dependencies]`, and
+`insta = { version = "1.49.0", default-features = false }` unless PR #55 has
+already added it; implement `requirement.rs` (classification), `manifest.rs`
+(extraction and table checks), and `records.rs` (record parsing and
+comparison). Then write the records under
 `[package.metadata.dependency-baseline]` in `Cargo.toml`, after
-`[dev-dependencies]`, one table per record. There are 25, or 26 if PR #55 has
-merged with `insta`, in which case its record uses D16's exact strings. For
-example:
+`[dev-dependencies]`, one table per record. There are 26. The `insta` record
+uses D16's strings for whichever merge order applies. For example:
 
 ```toml
 [package.metadata.dependency-baseline.dev-dependencies.proptest]
@@ -1114,11 +1222,17 @@ every item, field, and variant a doc comment (`missing_docs_in_private_items`
 is denied). Use a `CrateName` newtype and a `DependencyTable` enum for the
 record key.
 
-Single-dependency admission check (D16): in a scratch edit, add
-`insta = { version = "1.49.0", default-features = false }` without a record and
-confirm `records_match_declarations` fails naming dev-dependency `insta`. Then
-add the D16 record and confirm it passes. Revert both edits unless PR #55 has
-merged, in which case the real declaration and record stay.
+Single-dependency admission check (D16): before writing the `insta` record, run
+`records_match_declarations` with the declaration present and confirm it fails
+naming dev-dependency `insta` as unrecorded. Then add the D16 record and
+confirm it passes. Record both transcripts.
+
+Snapshot (D11): add `combined_report_reads_as_recorded` last, once the report
+format is settled by the semantic tests. Review the pending snapshot by eye
+against the fixture before accepting it, and commit exactly one `.snap` file.
+Follow the conditions in D11; if the snapshot would need a redaction or a
+filter to stay stable, the report still contains something unstable, so fix the
+report, not the snapshot.
 
 Refactor, rerun the focused test, then run the full gates.
 
@@ -1231,12 +1345,12 @@ a feature on the keep-list in `Constraints`: `proptest` keeps `std`; `tokio`
 keeps `rt`, `rt-multi-thread`, `macros`, and `time`; `rstest-bdd` keeps what
 `scenario`, `given`, `when`, `then`, and `Background:` need; `cap-std` keeps
 `fs_utf8`. If PR #55 has not merged yet, its tests are not in the tree to catch
-a regression, so the keep-list is the only guard. Do not narrow `insta`
-further; PR #55 already disables its defaults. Record the package count before
-and after from `cargo metadata --locked --offline --format-version 1` (all
-packages) in the baseline record. Run `make deny` and
-`make check-dependency-floors` after the last narrowing. Commit each kept
-narrowing separately.
+a regression, so the keep-list is the only guard. Do not narrow `insta` or
+`serde-saphyr` further; both already disable their defaults. Record the package
+count before and after from
+`cargo metadata --locked --offline --format-version 1` (all packages) in the
+baseline record. Run `make deny` and `make check-dependency-floors` after the
+last narrowing. Commit each kept narrowing separately.
 
 ### `EP-M5` documentation closure
 
@@ -1249,12 +1363,14 @@ D12.
   `cargo metadata --no-deps --format-version 1`); "Licence review" dated with
   the `Cargo.lock` revision, generated from
   `cargo deny --offline --locked list --layout license` with `deny.toml`
-  present, covering every resolved package (226 at `424eddc`; 228 if PR #55
-  added `insta` and `similar`) and recording `mockable`'s detected licence and
-  confidence; "Caret floors" with the floors evidence and any raises; "Feature
-  posture" with the `EP-M4` outcomes; "Known follow-ups" (`serde_yaml`). If PR
-  #55 has merged, include `insta` and `similar` in the licence review and
-  `insta` in the floors evidence (D16).
+  present, covering every resolved package (237 expected: the 235 on the
+  stacked base plus `insta` and `similar`; re-count from the merged
+  `Cargo.lock`) and recording `mockable`'s detected licence and confidence, and
+  `encoding_rs`'s `(Apache-2.0 OR MIT) AND BSD-3-Clause`; "Caret floors" with
+  the floors evidence and any raises; "Feature posture" with the `EP-M4`
+  outcomes; "Known follow-ups", empty unless implementation finds one. Include
+  `insta` and `similar` in the licence review and `insta` in the floors
+  evidence in either merge order (D16).
 - Write `docs/adrs/adr-0008-dependency-and-licence-baseline.md` per
   `docs/documentation-style-guide.md` (status, date, summary, context,
   decision, consequences), recording the D12 policy only.
@@ -1328,8 +1444,7 @@ the three gates and `make deny`.
   - design §12 and ADR 008 agree with `deny.toml`, the records, and the
     baseline record.
   - no historical document edited.
-  Recovery: revert. Remaining gaps: `serde_yaml` follow-up and the open
-  questions. Compatibility: none.
+  Recovery: revert. Remaining gaps: none planned. Compatibility: none.
 
 No milestone introduces compatibility machinery: every surface touched is
 private test support or repository configuration.
@@ -1370,7 +1485,7 @@ Focused commands and expected results:
 
 ```plaintext
 EP-M1 red:   cargo nextest run --test dependency_baseline -> E0583 file not found for module
-EP-M1 red:   same, after stubs -> assertions fail; 25 (or 26) declarations unrecorded
+EP-M1 red:   same, after stubs -> assertions fail; 26 declarations unrecorded
 EP-M1 green: same -> all pass
 EP-M2 red:   cargo nextest run -E 'binary(make_cargo_routes) + binary(build_tool_workflows)' (+ act binaries) -> fail
 EP-M2 green: same -> pass; make deny -> "bans ok, licenses ok, sources ok"
@@ -1389,16 +1504,19 @@ Acceptance is behaviour a reviewer can reproduce:
   fresh runner.
 - `make check-dependency-floors` exits 0 and prints every direct dependency at
   its floor, including `camino` 1.2.0 and `proptest` 1.9.0.
-- In a scratch edit (skipped if PR #55 has merged, since `insta` is then
-  real), adding `insta = { version = "1.49.0", default-features = false }` to
-  `[dev-dependencies]` makes `cargo nextest run --test dependency_baseline`
-  fail naming dev-dependency `insta` as unrecorded. Adding D16's record makes
-  it pass, which shows that the single-dependency admission route works.
-  Changing `http = "1.5.0"` to `http = "~1.5.0"` makes it fail naming `http` and
-  `~1.5.0`. Reverting restores green.
-- Whichever plan merges second, the merged `main` has an `insta` record with
-  D16's strings, `insta` and `similar` in the licence review, `insta` in the
-  floors evidence, ADR 008 from this task, and ADR 009 from 1.3.1.
+- With `insta` declared and its record removed in a scratch edit,
+  `cargo nextest run --test dependency_baseline` fails naming dev-dependency
+  `insta` as unrecorded. Restoring D16's record makes it pass, which shows that
+  the single-dependency admission route works. Changing `http = "1.5.0"` to
+  `http = "~1.5.0"` makes it fail naming `http` and `~1.5.0`. Reverting
+  restores green.
+- Exactly one snapshot file exists under `tests/dependency_baseline/snapshots/`.
+  `combined_report_reads_as_recorded` passes with `CI=true` and leaves no
+  `.snap.new` file; a scratch reordering of two diagnostics makes it fail.
+- `rg -n 'serde_yaml' Cargo.toml Cargo.lock tests src` prints nothing.
+- Once both plans have merged, `main` has the final `insta` record from D16,
+  `insta` and `similar` in the licence review, `insta` in the floors evidence,
+  ADR 008 from this task, and ADR 009 from 1.3.1.
 
 Quality criteria:
 
@@ -1438,8 +1556,11 @@ Implementation evidence is appended per milestone below.
 
 ## Interfaces and dependencies
 
-New development dependency: `semver = "1.0.28"` (`MIT OR Apache-2.0`), already
-resolved. New host tool: `cargo-deny` 0.20.2. No runtime change.
+New development dependencies: `semver = "1.0.28"` (`MIT OR Apache-2.0`),
+already resolved, and `insta = { version = "1.49.0", default-features = false }`
+(`Apache-2.0`), unless PR #55 has already added it. New host tool:
+`cargo-deny` 0.20.2. No runtime change. `serde-saphyr` arrives through the
+prerequisite pull request, not this task.
 
 New test-support interfaces, as child modules of `tests/dependency_baseline.rs`
 (so private to that binary):
@@ -1489,7 +1610,8 @@ New Make targets: `deny`, `check-dependency-floors`. New files: `deny.toml`,
 `tools/cargo-deny/VERSION`, `scripts/check-dependency-floors.sh`,
 `.github/workflows/dependency-floors.yml`, `tests/dependency_baseline.rs`,
 `tests/dependency_baseline/{requirement,manifest,records,property}.rs`,
-`tests/features/dependency_baseline.feature`, `docs/dependency-baseline.md`, and
+`tests/features/dependency_baseline.feature`, one snapshot file under
+`tests/dependency_baseline/snapshots/`, `docs/dependency-baseline.md`, and
 `docs/adrs/adr-0008-dependency-and-licence-baseline.md`.
 
 ## Revision note
@@ -1534,3 +1656,20 @@ New Make targets: `deny`, `check-dependency-floors`. New files: `deny.toml`,
     which now has `PROVISIONING_ORDER` and no step-count pin.
   - Scope: milestone order and API are unchanged. `EP-M0` now determines merge
     order first, and R9 covers merge conflicts.
+- 2026-12-11: applied the user's answers to the two open questions.
+  - Q-YAML: `serde_yaml` is replaced by `serde-saphyr` 3.0.0 in a prerequisite
+    pull request (branch `replace-serde-yaml-with-serde-saphyr`), and this
+    branch was rebased onto it as a stack. D13 and R3 are reversed, the
+    follow-up is gone, and the dependency facts were re-derived: 12 packages
+    arrived and three left, `Cargo.lock` holds 234 non-root packages, and
+    `encoding_rs` adds a `BSD-3-Clause` conjunct that D4 already allows.
+  - Q-INSTA: D11 is reversed. The contract test gains one `insta` snapshot of
+    the combined diagnostic report for a fixture manifest, with semantic
+    assertions for every rule. `insta` is therefore a second authorized
+    development dependency, with PR #55's exact declaration.
+  - Coordination: because both tasks now use `insta`, D16's record strings
+    changed. The final `purpose` and `used-by` name both tests; the 1.3.1 plan
+    must mirror this.
+  - Scope: milestone order and API are unchanged. `EP-M0` now requires the
+    prerequisite to have merged; `EP-M1` adds the snapshot; the budgets rise
+    by one test, one snapshot file, and one record.
