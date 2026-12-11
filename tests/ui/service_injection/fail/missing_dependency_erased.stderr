@@ -1,0 +1,24 @@
+error[E0061]: this function takes 4 arguments but 1 argument was supplied
+  --> tests/ui/service_injection/fail/missing_dependency_erased.rs:33:49
+   |
+33 |     let _resource: Arc<dyn Resource> = Arc::new(ErasedTasksResource::new(tasks));
+   |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^------- three arguments of type `Arc<(dyn DynTaskAnnotations + 'static)>`, `Arc<()>`, and `Policy` are missing
+   |
+note: associated function defined here
+  --> tests/ui/service_injection/fail/../../../../examples/service_injection/http_adapter/erased_tasks.rs
+   |
+   | impl ErasedTasksResource {
+...
+   |     pub const fn new(
+   |                  ^^^
+   |         tasks: Arc<dyn DynTaskQueries>,
+   |         annotations: Arc<dyn DynTaskAnnotations>,
+   |         ----------------------------------------
+   |         state: Arc<()>,
+   |         --------------
+   |         policy: Policy,
+   |         --------------
+help: provide the arguments
+   |
+33 |     let _resource: Arc<dyn Resource> = Arc::new(ErasedTasksResource::new(tasks, /* Arc<dyn DynTaskAnnotations> */, /* Arc<()> */, /* Policy */));
+   |                                                                               ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

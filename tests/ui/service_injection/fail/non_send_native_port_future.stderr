@@ -1,0 +1,16 @@
+error: future cannot be sent between threads safely
+   --> tests/ui/service_injection/fail/non_send_native_port_future.rs:126:5
+    |
+126 |     async fn get(
+    |     ^^^^^ future created by async block is not `Send`
+    |
+    = help: within `{async block@$DIR/tests/ui/service_injection/fail/non_send_native_port_future.rs:126:5: 126:10}`, the trait `Send` is not implemented for `impl Future<Output = Result<TaskView, TaskError>> + '_`
+note: future is not `Send` as it awaits another future which is not `Send`
+   --> tests/ui/service_injection/fail/non_send_native_port_future.rs:135:20
+    |
+135 |           let task = self
+    |  ____________________^
+136 | |             .tasks
+137 | |             .view(&context, TaskId(7))
+    | |______________________________________^ await occurs here on type `impl Future<Output = Result<TaskView, TaskError>> + '_`, which is not `Send`
+    = note: required for the cast from `Pin<Box<{async block@$DIR/tests/ui/service_injection/fail/non_send_native_port_future.rs:126:5: 126:10}>>` to `Pin<Box<dyn Future<Output = Result<ResponseDraft, ResourceError>> + Send>>`

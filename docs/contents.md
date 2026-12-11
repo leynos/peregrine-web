@@ -68,9 +68,18 @@ documentation set.
 - [Resource-policy and ownership spike evidence](resource-policy-ownership-spike.md)
   records the pinned compiler posture, the compile witnesses, and the limits of
   what the spike establishes.
+- [Service-injection experiment plan][si-plan] defines the three
+  resource-wiring arms, the pre-registered measurement rules, and the milestone
+  evidence for roadmap task 1.3.1.
 - [ADR 007: Resource-policy and body-erasure boundary](adrs/adr-0007-resource-policy-and-body-erasure-boundary.md)
   records the tested provisional shapes and their rejected alternatives,
   without accepting the policy vocabulary or a public API.
+- [Service-injection experiment (E1)](service-injection-experiment.md) records
+  the pre-registered rules, compile evidence, measured change surface, and
+  comparator verdicts for resource-held application services.
+- [ADR 009: Choose resource service storage][adr-009] records the retained
+  generic boundary, the permitted erased alternative, and what roadmap 2.1.2
+  must hold constant.
 
 ## Rust reference material
 
@@ -92,3 +101,6 @@ documentation set.
 - [Scripting standards](scripting-standards.md) explains the preferred Python
   scripting stack, command execution patterns, and test expectations for helper
   scripts.
+
+[si-plan]: execplans/1-3-1-compare-concrete-and-erased-service-injection.md
+[adr-009]: adrs/adr-0009-resource-service-storage.md

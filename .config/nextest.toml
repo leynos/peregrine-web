@@ -21,44 +21,59 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 global-timeout = "60m"
 
 # Nested builds are prepared before the timed tests start (Concordat NC-010).
-# `ownership_contract` compiles every UI fixture through `trybuild`, and
-# `resource_policy_example_executable` builds the published example, each inside
-# the test's own deadline. `make prepare-nested-builds` pays for both with no
-# wall-clock cap, and `make test` runs it first: on a saturated host the wait
-# for a compile slot can outlast any fixed allowance, and a kill timer on that
-# wait cancels the run with no test executed. These scripts only cover a direct
-# `cargo nextest run` (or a coverage run): they delegate to the matching target,
-# with no `terminate-after`, unless `make test` already did the work (it sets
-# `NESTED_BUILDS_PREPARED`). `NESTED_WARMUP_INHERIT=1` makes the warm-up build
-# under exactly the caller's environment, so the timed tests reuse it. Such a
-# run still pays for the delegated warm-up inside `global-timeout`. A failing
-# warm-up fails the script, and nextest then reports that failure.
+# `ownership_contract` and `service_injection_contract` compile every UI fixture
+# through `trybuild`, and `resource_policy_example_executable` and
+# `service_injection_example_executable` build the published examples, each
+# inside the test's own deadline. `make prepare-nested-builds` pays for all four
+# with no wall-clock cap, and `make test` runs it first: on a saturated host the
+# wait for a compile slot can outlast any fixed allowance, and a kill timer on
+# that wait cancels the run with no test executed. These scripts only cover a
+# direct `cargo nextest run` (or a coverage run): they delegate to the matching
+# target, with no `terminate-after`, unless `make test` already did the work (it
+# sets `NESTED_BUILDS_PREPARED`). `NESTED_WARMUP_INHERIT=1` makes the warm-up
+# build under exactly the caller's environment, so the timed tests reuse it.
+# Such a run still pays for the delegated warm-up inside `global-timeout`. A
+# failing warm-up fails the script, and nextest then reports that failure.
 [scripts.setup.warm-ownership-contract]
 command = ["sh", "-c", "[ -n \"$NESTED_BUILDS_PREPARED\" ] || exec make prepare-ownership-contract NESTED_WARMUP_INHERIT=1"]
 
+[scripts.setup.warm-service-injection-contract]
+command = ["sh", "-c", "[ -n \"$NESTED_BUILDS_PREPARED\" ] || exec make prepare-service-injection-contract NESTED_WARMUP_INHERIT=1"]
+
 [scripts.setup.warm-resource-policy-example]
 command = ["sh", "-c", "[ -n \"$NESTED_BUILDS_PREPARED\" ] || exec make prepare-resource-policy-example NESTED_WARMUP_INHERIT=1"]
+
+[scripts.setup.warm-service-injection-example]
+command = ["sh", "-c", "[ -n \"$NESTED_BUILDS_PREPARED\" ] || exec make prepare-service-injection-example NESTED_WARMUP_INHERIT=1"]
 
 [[profile.default.scripts]]
 filter = 'binary_id(=peregrine-web::ownership_contract)'
 setup = "warm-ownership-contract"
 
 [[profile.default.scripts]]
+filter = 'binary_id(=peregrine-web::service_injection_contract)'
+setup = "warm-service-injection-contract"
+
+[[profile.default.scripts]]
 filter = 'binary_id(=peregrine-web::resource_policy_example_executable)'
 setup = "warm-resource-policy-example"
 
+[[profile.default.scripts]]
+filter = 'binary_id(=peregrine-web::service_injection_example_executable)'
+setup = "warm-service-injection-example"
+
 [test-groups.nested-cargo-builds]
 # Tests that start a child cargo or rustc contend for the package-cache lock
-# and for build parallelism, and a cold build looks like a hang. One at a time,
-# each is bounded by its own allowance.
+# and for build parallelism, and a cold build looks like a hang. One at a time;
+# the run's `global-timeout` bounds each instead of a per-test kill timer.
 max-threads = 1
 
 [[profile.default.overrides]]
-# All three start a child Cargo: the first two build the toolchain contracts,
-# and the last runs the published example to check its documented exit status.
-# Each waits for the package-cache lock and compile admission, so a cold or busy
-# host can leave them queued for longer than a plain test.
-filter = '''binary(=build_toolchain_contract) | binary(=clippy_lint_contract) | binary(=resource_policy_example_executable)'''
+# All four start a child Cargo: the first two build the toolchain contracts, and
+# the last two run the published examples to check their documented exit
+# statuses. Each waits for the package-cache lock and compile admission, so a
+# cold or busy host can leave them queued for longer than a plain test.
+filter = '''binary(=build_toolchain_contract) | binary(=clippy_lint_contract) | binary(=resource_policy_example_executable) | binary(=service_injection_example_executable)'''
 test-group = "nested-cargo-builds"
 slow-timeout = { period = "60s", terminate-after = 10 }
 
@@ -70,5 +85,15 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 # instead. It shares the group so its nested builds never stack with the other
 # nested-cargo tests.
 filter = 'binary(=ownership_contract)'
+test-group = "nested-cargo-builds"
+slow-timeout = { period = "60s" }
+
+[[profile.default.overrides]]
+# `service_injection_contract` runs `trybuild` over the service-injection
+# fixtures, so it has the same nested-build shape and allowance as
+# `ownership_contract` above: warn every 60 s without terminating, and rely on
+# `global-timeout` for a hung run. It shares the group so its nested build never
+# stacks with the other nested-cargo tests.
+filter = 'binary(=service_injection_contract)'
 test-group = "nested-cargo-builds"
 slow-timeout = { period = "60s" }

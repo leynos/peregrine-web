@@ -7,7 +7,7 @@ pub(super) const CARGO_SCRIPT: &str = r#"
 # Nor are the nested-build warm-ups `make test` runs before its tests: they
 # are neither a test run nor part of the order under test.
 case "$*" in
-  "test --frozen --test ownership_contract" | "build --frozen --example resource_policy_spike") exit 0 ;;
+  "test --frozen --test ownership_contract" | "test --frozen --test service_injection_contract" | "build --frozen --example resource_policy_spike" | "build --frozen --example service_injection") exit 0 ;;
 esac
 stage=unexpected-cargo
 case "$1" in

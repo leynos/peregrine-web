@@ -207,7 +207,10 @@ management. Contributors should follow these best practices when working on the
 project:
 
 - `rust-toolchain.toml` pins the nightly, Cranelift, rust-analyzer, rustfmt,
-  Clippy, and LLVM tools. Run `make install-build-tools` to install that
+  Clippy, LLVM tools, and the standard-library sources. The `rust-src`
+  component keeps rustc's diagnostics identical inside and outside CI, so
+  `trybuild` baselines do not depend on whether the host happens to have the
+  library sources installed. Run `make install-build-tools` to install that
   toolchain and the checksum-verified `mold` 2.41.0 release. Run
   `make check-build-tools` to inspect development prerequisites;
   `make coverage` additionally checks clang and lld.

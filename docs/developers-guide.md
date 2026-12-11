@@ -275,9 +275,11 @@ documented, and reasoned; do not use lint allowances to defer work. Code that
 reads environment values should receive an injected `mockable::Env` or a narrow
 equivalent, and tests should use `MockEnv` or a child process with controlled
 `Command::env` settings. The pinned nightly in `rust-toolchain.toml` supplies
-`clippy`, `rustfmt`, `rust-analyzer`, `rustc-codegen-cranelift-preview`, and
-`llvm-tools-preview` for the required lint, formatting, analysis, development,
-and coverage routes.
+`clippy`, `rustfmt`, `rust-analyzer`, `rustc-codegen-cranelift-preview`,
+`llvm-tools-preview`, and `rust-src` for the required lint, formatting,
+analysis, development, and coverage routes. The library sources keep rustc's
+`trybuild` diagnostics identical on a developer host and in CI, where a minimal
+toolchain installation would otherwise omit the standard-library snippets.
 
 Rust denies unknown, renamed, and removed lints, unsafe code, and missing
 documentation. Rustdoc denies missing crate-level documentation, broken
@@ -493,13 +495,15 @@ the fetch must name that target too.
 
 ## Nested builds before the tests
 
-Two test binaries start nested builds inside their own timed bodies:
-`ownership_contract` compiles every UI fixture through `trybuild`, and
-`resource_policy_example_executable` builds the published example.
-`make prepare-nested-builds` pays for both, with no wall-clock cap, through
-`prepare-ownership-contract` and `prepare-resource-policy-example`. A nextest
-kill timer on that wait cancelled whole runs with no test executed when a
-shared compile pool was saturated, so the CI job ceiling and the 60-minute
+Four test binaries start nested builds inside their own timed bodies:
+`ownership_contract` and `service_injection_contract` compile every UI fixture
+through `trybuild`, and `resource_policy_example_executable` and
+`service_injection_example_executable` build the published examples.
+`make prepare-nested-builds` pays for all four, with no wall-clock cap, through
+`prepare-ownership-contract`, `prepare-service-injection-contract`,
+`prepare-resource-policy-example`, and `prepare-service-injection-example`. A
+nextest kill timer on that wait cancelled whole runs with no test executed when
+a shared compile pool was saturated, so the CI job ceiling and the 60-minute
 `global-timeout` bound the warm-up instead, and a failing warm-up fails with
 its own error. `make test` depends on the target and sets
 `NESTED_BUILDS_PREPARED`. A direct or coverage `cargo nextest run` runs the
@@ -619,6 +623,69 @@ pinned nightly, the observed borrow-checker posture, and the canary command
 that produced it. Re-record the posture when the nightly moves rather than
 inferring it from the channel name, and keep compiler acceptance separate from
 application-level claims.
+
+## The service-injection specimen
+
+`examples/service_injection/` is the roadmap 1.3.1 experiment. Its application
+layer owns its ports and imports no framework, HTTP, or adapter type; the
+composition module is the only one that sees every layer. Tests mount the
+modules through `tests/support/service_injection/specimen.rs`, which declares
+the same four modules at its own root so the example's relative `super::`
+imports resolve in both compilation modes. The
+[experiment ledger](service-injection-experiment.md) records the measurements
+and [ADR 009](adrs/adr-0009-resource-service-storage.md) the retained boundary.
+
+Port erasure convention. Each application owns its boxed future alias
+(`PortFuture`) and its bridges beside its ports. Peregrine exports no alias or
+bridge, because axiom A1 forbids ports from depending on the framework. The
+forward bridge is `impl<T: NativePort> ErasedPort for T` and must keep its
+implicit `Sized` bound; the reverse bridge is
+`impl NativePort for dyn ErasedPort`, which relies on the compiler's built-in
+object implementation. Adapters may call either port but must not define
+bridges. `Send` belongs in the native port return type, in `PortFuture`, in
+both bridges' boxed futures, and in the `async-trait` responder future.
+
+Fixtures. `tests/ui/service_injection/` holds the reviewed compile fixtures. A
+`.stderr` baseline records the pinned compiler's diagnostic; accept an update
+only after confirming a real contract change. A diagnostic-only wording change
+from a pinned toolchain update is a permitted contract-preserving update: the
+reviewer inspects the new diagnostic and confirms that the intended compile
+failure remains, and only then accepts the regenerated baseline. Never use
+`TRYBUILD=overwrite` as a shortcut for a passing gate. The contract binary is
+in the `nested-cargo-builds` group and warms before timed tests (NC-010).
+Because some diagnostics quote the standard library, the pinned toolchain
+includes the `rust-src` component; without it a minimal CI installation would
+render the same error without those snippets and fail the reviewed baseline.
+
+Dependencies. `insta` 1.49.0 is a development-only dependency with default
+features off. It supplies the snapshot assertion in
+`tests/service_injection.rs` and stores the reviewed table in
+`tests/snapshots/service_injection__service_injection_outcomes.snap`; the
+lockfile gains only `insta` and its `similar` dependency. A changed snapshot is
+accepted only after the rendered table's semantic checks confirm the change is
+intended.
+
+Measurement commits. Measurement commits carry an
+`E1-Measurement: <scenario>/<shared|G|H|E>` trailer. Count files and sites with
+`git show --numstat --format= <commit> -- examples/service_injection` and by
+reading the same diff; do not rewrite a measurement commit, add a corrected
+tagged commit instead. A shared port that no arm consumes yet may carry an
+item-scoped `#[expect(dead_code, reason = ...)]` on the port until its first
+consumer removes it.
+
+Focused validation:
+
+```sh
+cargo test --test service_injection_contract
+cargo test --test service_injection
+cargo test --test service_injection_identity
+cargo test --test service_injection_failures
+cargo test --test service_injection_bdd
+cargo test --test service_injection_equivalence
+cargo test --test service_injection_layering
+cargo test --test service_injection_example_executable
+cargo run --example service_injection
+```
 
 ## Toolchain updates
 

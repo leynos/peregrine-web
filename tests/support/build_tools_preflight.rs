@@ -124,7 +124,13 @@ impl ToolFixture {
             .filter(|component| Some(*component) != omitted)
         {
             let alias = component.strip_suffix("-preview").unwrap_or(component);
-            writeln!(&mut contents, "{alias}-x86_64-unknown-linux-gnu")?;
+            // rustup lists target-independent components such as `rust-src`
+            // without a host suffix; target-specific ones carry the triple.
+            if alias == "rust-src" {
+                writeln!(&mut contents, "{alias}")?;
+            } else {
+                writeln!(&mut contents, "{alias}-x86_64-unknown-linux-gnu")?;
+            }
         }
         self.directory.write("components", contents)?;
         Ok(())

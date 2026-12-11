@@ -1,0 +1,22 @@
+---
+source: tests/service_injection.rs
+expression: rendered
+---
+found | G | 200 | task 7: Write the plan (viewed by ada, as of 1700000000, 3 annotations)
+found | H | 200 | task 7: Write the plan (viewed by ada, as of 1700000000, 3 annotations)
+found | E | 200 | task 7: Write the plan (viewed by ada, as of 1700000000, 3 annotations)
+cross-tenant | G | 404 | task 7 not found
+cross-tenant | H | 404 | task 7 not found
+cross-tenant | E | 404 | task 7 not found
+missing | G | 404 | task 8 not found
+missing | H | 404 | task 8 not found
+missing | E | 404 | task 8 not found
+malformed | G | 400 | malformed task path
+malformed | H | 400 | malformed task path
+malformed | E | 400 | malformed task path
+bad-principal | G | 403 | invalid principal
+bad-principal | H | 403 | invalid principal
+bad-principal | E | 403 | invalid principal
+anonymous | G | denied | missing_identity
+anonymous | H | denied | missing_identity
+anonymous | E | denied | missing_identity

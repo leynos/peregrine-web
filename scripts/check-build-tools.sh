@@ -49,7 +49,11 @@ check_toolchain() {
     # rustup accepts the manifest's preview names but lists these installed
     # components without the suffix (llvm-tools and rustc-codegen-cranelift).
     installed_name=${component%-preview}
-    if ! printf '%s\n' "$installed_components" | grep -Fxq "$installed_name-$host"; then
+    # Target-independent components such as `rust-src` are listed bare, while
+    # target-specific ones carry the host triple. Accept either form so a
+    # pinned component is not reported missing when rustup installed it.
+    if ! printf '%s\n' "$installed_components" | grep -Fxq "$installed_name-$host" &&
+      ! printf '%s\n' "$installed_components" | grep -Fxq "$installed_name"; then
       note "missing $component for $toolchain; run make install-build-tools"
       status=1
     fi
