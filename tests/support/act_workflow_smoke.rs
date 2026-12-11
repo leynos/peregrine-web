@@ -12,7 +12,7 @@ use cap_std::{
     fs::{Permissions, PermissionsExt},
     fs_utf8::Dir,
 };
-use serde_yaml::Value;
+use serde_json::Value;
 
 use super::{
     ACT_VALIDATION_WORKFLOW,
@@ -51,7 +51,7 @@ impl ActSmoke {
             return Err("production workflow has an unmapped command, action, or guard".into());
         }
         validate_mapping_keys(&WorkflowSource(CI_WORKFLOW))?;
-        let mut workflow: Value = serde_yaml::from_str(CI_WORKFLOW)?;
+        let mut workflow: Value = serde_saphyr::from_str(CI_WORKFLOW)?;
         if !contract::valid_actions(&workflow) {
             return Err("an action pin or input lacks its approved fixture mapping".into());
         }
@@ -83,7 +83,7 @@ impl ActSmoke {
             .get_mut("jobs")
             .and_then(|jobs| jobs.get_mut("build-test"))
             .and_then(|job| job.get_mut("steps"))
-            .and_then(Value::as_sequence_mut)
+            .and_then(Value::as_array_mut)
             .ok_or("the hosted build-test steps are missing")?;
         let mut action_index = 0;
         for step in steps {
@@ -102,13 +102,8 @@ impl ActSmoke {
                 format!("{action_path}/action.yml"),
                 actions::fixture_action(action_index, inputs)?,
             )?;
-            let mapping = step
-                .as_mapping_mut()
-                .ok_or("action step is not a mapping")?;
-            mapping.insert(
-                Value::String("uses".into()),
-                Value::String(format!("./{action_path}")),
-            );
+            let mapping = step.as_object_mut().ok_or("action step is not a mapping")?;
+            mapping.insert("uses".into(), Value::String(format!("./{action_path}")));
             action_index += 1;
         }
         if action_index != contract::ACTIONS.len() {
@@ -124,13 +119,13 @@ impl ActSmoke {
             .get_mut("jobs")
             .and_then(|jobs| jobs.get_mut("build-test"))
             .and_then(|job| job.get_mut("steps"))
-            .and_then(Value::as_sequence_mut)
+            .and_then(Value::as_array_mut)
             .ok_or("derived workflow lost its build-test steps")?;
         let mut original_uses = original
             .get("jobs")
             .and_then(|jobs| jobs.get("build-test"))
             .and_then(|job| job.get("steps"))
-            .and_then(Value::as_sequence)
+            .and_then(Value::as_array)
             .ok_or("the original build-test steps are missing")?
             .iter()
             .filter_map(|step| step.get("uses"));
@@ -139,9 +134,9 @@ impl ActSmoke {
                 continue;
             }
             let uses = original_uses.next().ok_or("unmapped restored action")?;
-            step.as_mapping_mut()
+            step.as_object_mut()
                 .ok_or("restored action is not a mapping")?
-                .insert(Value::String("uses".into()), uses.clone());
+                .insert("uses".into(), uses.clone());
         }
         if &restored != original {
             return Err("fixture rewrite changed a step field beyond uses".into());
@@ -151,7 +146,10 @@ impl ActSmoke {
 
     /// Writes the derived YAML and rejecting shell tools into a scratch checkout.
     fn write_tools(&self, directory: &Dir, workflow: &Value) -> Read<()> {
-        directory.write(".github/workflows/ci.yml", serde_yaml::to_string(workflow)?)?;
+        directory.write(
+            ".github/workflows/ci.yml",
+            serde_saphyr::to_string(workflow)?,
+        )?;
         for executable in ["make", "cargo", "rustc", "sudo"] {
             directory.write(format!("fixture-bin/{executable}"), STUB)?;
             directory.set_permissions(

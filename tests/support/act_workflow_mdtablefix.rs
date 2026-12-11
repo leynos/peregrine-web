@@ -1,6 +1,6 @@
 //! The mdtablefix version the hosted workflow installs and the manual one must match.
 
-use serde_yaml::Value;
+use serde_json::Value;
 
 use super::{ANY_VALUE, CI_WORKFLOW, action_input, at, document, text};
 
@@ -10,7 +10,7 @@ const MDTABLEFIX_ACTION: &str = "leynos/shared-actions/.github/actions/install-m
 /// Reads the version the named job gives its mdtablefix install step.
 pub(crate) fn version(workflow: &Value, job: &str) -> Option<String> {
     at(workflow, &["jobs", job, "steps"])?
-        .as_sequence()?
+        .as_array()?
         .iter()
         .find_map(|item| {
             let uses = text(item, &["uses"])?;

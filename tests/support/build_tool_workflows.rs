@@ -4,7 +4,7 @@ use std::error::Error;
 
 use camino::Utf8Path;
 use cap_std::{ambient_authority, fs_utf8::Dir};
-use serde_yaml::Value;
+use serde_json::Value;
 
 pub(super) type Read<T> = Result<T, Box<dyn Error>>;
 
@@ -24,9 +24,9 @@ fn string<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
 }
 
 /// Parse YAML twice so duplicate mapping keys cannot silently override a job.
-pub(super) fn workflow(source: &str) -> Result<Value, serde_yaml::Error> {
-    serde_yaml::from_str::<serde_yaml::Mapping>(source)?;
-    serde_yaml::from_str(source)
+pub(super) fn workflow(source: &str) -> Result<Value, serde_saphyr::Error> {
+    serde_saphyr::from_str::<serde_json::Map<String, serde_json::Value>>(source)?;
+    serde_saphyr::from_str(source)
 }
 
 /// Discover committed workflow documents instead of fixing today's job names.
@@ -54,7 +54,7 @@ pub(super) fn workflows() -> Read<Vec<(String, Value)>> {
 fn runner_label(value: &Value, job: &Value) -> Option<bool> {
     match value {
         Value::String(label) => classify_runner_name(label, job),
-        Value::Sequence(labels) => {
+        Value::Array(labels) => {
             let classes: Vec<_> = labels
                 .iter()
                 .filter_map(|label| runner_label(label, job))
@@ -64,7 +64,7 @@ fn runner_label(value: &Value, job: &Value) -> Option<bool> {
                 .then_some(true)
                 .or_else(|| classes.contains(&false).then_some(false))
         }
-        Value::Mapping(mapping) => mapping
+        Value::Object(mapping) => mapping
             .get("labels")
             .and_then(|labels| runner_label(labels, job)),
         _ => None,
@@ -93,11 +93,11 @@ fn matrix_runner(expression: &str, job: &Value) -> Option<bool> {
     let matrix = path(job, &["strategy", "matrix"])?;
     let mut cases: Vec<&Value> = matrix
         .get(key)
-        .and_then(Value::as_sequence)
+        .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .collect();
-    if let Some(include) = matrix.get("include").and_then(Value::as_sequence) {
+    if let Some(include) = matrix.get("include").and_then(Value::as_array) {
         cases.extend(include.iter().filter_map(|case| case.get(key)));
     }
     if cases.is_empty()
@@ -302,7 +302,7 @@ fn job_violation(location: &str, job: &Value) -> Read<(bool, Option<String>)> {
         return Ok(reusable_job_violation(location, job, reusable));
     }
     let steps = path(job, &["steps"])
-        .and_then(Value::as_sequence)
+        .and_then(Value::as_array)
         .ok_or("job has no steps sequence")?;
     let Some((first, needs_lld)) = first_suite(steps)? else {
         return Ok((false, None));
@@ -338,10 +338,10 @@ pub(super) fn workflow_violations(documents: &[(String, Value)]) -> Read<Vec<Str
     let mut suites = 0;
     for (file, document) in documents {
         let jobs = path(document, &["jobs"])
-            .and_then(Value::as_mapping)
+            .and_then(Value::as_object)
             .ok_or("workflow has no jobs mapping")?;
         for (name, job) in jobs {
-            let location = format!("{file}/{}", name.as_str().unwrap_or("<unknown>"));
+            let location = format!("{file}/{name}");
             let (has_suite, problem) = job_violation(&location, job)?;
             suites += usize::from(has_suite);
             problems.extend(problem);

@@ -1,17 +1,17 @@
 //! Keep the hosted Act fallback from recursively launching Act through Make.
 
-use serde_yaml::Value;
+use serde_json::Value;
 
 const CI: &str = include_str!("../.github/workflows/ci.yml");
 
-fn fallback_has_disabled_nested_act(source: &str) -> Result<bool, serde_yaml::Error> {
+fn fallback_has_disabled_nested_act(source: &str) -> Result<bool, serde_saphyr::Error> {
     // Parsing to Value rejects duplicate YAML mapping keys.
-    let workflow: Value = serde_yaml::from_str(source)?;
+    let workflow: Value = serde_saphyr::from_str(source)?;
     let Some(steps) = workflow
         .get("jobs")
         .and_then(|jobs| jobs.get("build-test"))
         .and_then(|job| job.get("steps"))
-        .and_then(Value::as_sequence)
+        .and_then(Value::as_array)
     else {
         return Ok(false);
     };
