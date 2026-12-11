@@ -82,13 +82,13 @@ The requirements and their trace links are in the ExecPlan's
 
 ## Options considered
 
-| Option             | Shape                                                  | Benefit                                         | Cost                                                                     |
-| ------------------ | ------------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------ |
-| Arm G              | `TasksResource<S: ?Sized + TaskQueries>` over `Arc<S>` | No allocation; static dispatch; no bridges      | Two generic parameters once a second port is added; no substitution seam |
-| Arm H              | `TasksResource<dyn DynTaskQueries>`                    | Case study's generic-over-erased shape          | Reverse bridges; generic parameters                                      |
-| Arm E              | `ErasedTasksResource` over `Arc<dyn …>`                | Constructor names the ports; no type parameters | Forward bridges for every native implementation; boxed futures           |
-| `async-trait` port | `#[async_trait]` on the erased port                    | Less code                                       | Hides the `Send` bound in macro expansion                                |
-| `dynosaur`         | Generated dyn-compatible wrapper                       | Ergonomic                                       | New dependency for the same bridge                                       |
+| Option             | Shape                                                  | Benefit                                                                   | Cost                                                                     |
+| ------------------ | ------------------------------------------------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Arm G              | `TasksResource<S: ?Sized + TaskQueries>` over `Arc<S>` | No additional boxed future for port dispatch; static dispatch; no bridges | Two generic parameters once a second port is added; no substitution seam |
+| Arm H              | `TasksResource<dyn DynTaskQueries>`                    | Case study's generic-over-erased shape                                    | Reverse bridges; generic parameters                                      |
+| Arm E              | `ErasedTasksResource` over `Arc<dyn …>`                | Constructor names the ports; no type parameters                           | Forward bridges for every native implementation; boxed futures           |
+| `async-trait` port | `#[async_trait]` on the erased port                    | Less code                                                                 | Hides the `Send` bound in macro expansion                                |
+| `dynosaur`         | Generated dyn-compatible wrapper                       | Ergonomic                                                                 | New dependency for the same bridge                                       |
 
 _Table 1: Storage options and erasure strategies considered._
 
@@ -108,12 +108,13 @@ pub struct TasksResource<S: ?Sized + TaskQueries, A: ?Sized + TaskAnnotations> {
 }
 ```
 
-Concrete storage (arm G) avoids allocation and the forward bridge where the
-application does not need a substitution seam. The dyn instantiation (arm H)
-keeps the case study's substitution boundary and is reached through forward and
-reverse bridges. `ErasedTasksResource` (arm E) remains permitted where an
-application needs an object-safe, non-generic constructor, but it is not the
-default.
+Concrete storage (arm G) avoids the additional boxed future for port dispatch
+and the forward bridge where the application does not need a substitution seam.
+The service is still `Arc`-held, and the responder future is boxed by
+`async-trait` in every arm. The dyn instantiation (arm H) keeps the case
+study's substitution boundary and is reached through forward and reverse
+bridges. `ErasedTasksResource` (arm E) remains permitted where an application
+needs an object-safe, non-generic constructor, but it is not the default.
 
 The pre-registered rule retains generic wiring when it is no worse than arm E
 on every primary measure in both scenarios and strictly better on at least one.

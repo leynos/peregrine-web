@@ -575,7 +575,7 @@ were repaired before merge, without changing the retained decision:
 The repair touches every arm symmetrically and does not alter the file or site
 comparison recorded above; the arm table and decision remain as measured. The
 plan owner authorized the 8,000-line code ceiling on 2026-12-11; the measured
-5,660 net code lines are within it, and the ExecPlan records the spend and the
+5,657 net code lines are within it, and the ExecPlan records the spend and the
 duplication-avoidance work.
 
 ## Decision
@@ -597,11 +597,12 @@ recorded as the rejected alternative, so the ambiguity is settled for 2.1.2.
 
 Generic resource wiring is therefore the documented default:
 `TasksResource<S: ?Sized + TaskQueries, A: ?Sized + TaskAnnotations>`. Concrete
-storage (arm G) avoids allocation and the forward bridge; the dyn instantiation
-(arm H) keeps the substitution seam. Arm E remains permitted where an
-application needs an object-safe, non-generic constructor, but it is not the
-default. No service container, locator, universal context, or request-time
-lookup is involved.
+storage (arm G) avoids the additional boxed future for port dispatch and the
+forward bridge; the service is still `Arc`-held and the responder future is
+boxed by `async-trait` in every arm. The dyn instantiation (arm H) keeps the
+substitution seam. Arm E remains permitted where an application needs an
+object-safe, non-generic constructor, but it is not the default. No service
+container, locator, universal context, or request-time lookup is involved.
 
 ## H1 verdict
 

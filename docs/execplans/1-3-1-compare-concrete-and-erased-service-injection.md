@@ -192,10 +192,10 @@ the question tool was unavailable in this session, so it is recorded, not
 silently applied.
 
 Budget revision (2026-12-03, publication and assessment review). Re-running
-this section's counting commands at the final head gives 5,660 net code lines
+this section's counting commands at the final head gives 5,657 net code lines
 across 52 files (exactly the 52-file budget after the two test-support files
 adapted for main's warm-up change), 53 net configuration lines across 5 files,
-and 1,091 net documentation lines across 12 files. The completion measurement
+and 1,093 net documentation lines across 12 files. The completion measurement
 was 4,816/44; the publication repair and the assessment repair account for the
 difference. Earlier interim figures (5,265/49) predate the assessment repair,
 and the first 5,213/47 figure was miscomputed from a working-tree `git diff`
@@ -214,7 +214,7 @@ rather than silently applied.
 
 Authorized budget exception (2026-12-11). The plan owner authorized raising the
 code ceiling from 4,000 to 8,000 net lines, with the 52-file limit unchanged.
-The measured change is 5,660 net lines across 52 files, so it is inside the
+The measured change is 5,657 net lines across 52 files, so it is inside the
 authorized ceiling. This supersedes the earlier "recorded, not approved" note;
 the 4,000-line figure above remains the original estimate and the 8,000-line
 figure is the authorized limit.
@@ -233,9 +233,9 @@ Spend record. Net lines at the acceptance candidate, by area:
 | Compile fixtures and baselines  | 1,603     | 17     | ten fixtures and seven reviewed `.stderr` files                          |
 | Feature file and snapshot       | 46        | 2      | Gherkin scenarios, rendered outcome table                                |
 | Build-tool support              | 21        | 4      | `rust-src` preflight and the nested-build warm-up route                  |
-| **Total**                       | **5,660** | **52** |                                                                          |
+| **Total**                       | **5,657** | **52** |                                                                          |
 
-Tests, fixtures, and their support account for 4,186 lines (74%); production
+Tests, fixtures, and their support account for 4,183 lines (74%); production
 example code is 1,453 lines (26%); build-tool support is 21 lines. The verify-
 heavy split is deliberate: the plan's acceptance criteria are mostly compile
 contracts and runtime witnesses, not framework code.
@@ -292,11 +292,13 @@ lines, so 200 leaves room for a lockfile refresh of shared packages.
 ## Risks
 
 - High impact, medium likelihood: the experiment is rigged by construction.
-  Mitigation: arm G gets its best case (no allocation); arm E is also counted
-  in its best case (a service implementing the erased port directly, no
-  bridge); arm H covers the case study's own shape; shapes, counting rules, and
-  the decision rule are fixed in this plan before measurement; measurement
-  commits are separate and reproducible.
+  Mitigation: arm G gets its best case for dispatch (static dispatch and no
+  additional boxed future for port dispatch; the service is still `Arc`-held
+  and the responder future is boxed); arm E is also counted in its best case (a
+  service implementing the erased port directly, no bridge); arm H covers the
+  case study's own shape; shapes, counting rules, and the decision rule are
+  fixed in this plan before measurement; measurement commits are separate and
+  reproducible.
 - High impact, medium likelihood: comparators are straw men. Mitigation:
   include resource-local Actix data
   (`web::resource().app_data(Data::from(arc))`) and Falcon's constructor
@@ -660,11 +662,11 @@ records the retained boundary.
   secondary measures and comparator role counts are reported, the two later
   compile-fixture controls are linked, and the `EP-M2` checklist is consistent
   with the completion status. The budget record now uses the plan's own
-  committed-diff command: 5,660 net code lines across 52 files, configuration
-  53/5, documentation 1,091/12.
-- Budget: the code change is 5,660 net lines across 52 files against the 4,000
+  committed-diff command: 5,657 net code lines across 52 files, configuration
+  53/5, documentation 1,093/12.
+- Budget: the code change is 5,657 net lines across 52 files against the 4,000
   estimate and exactly at the 52-file budget; configuration (53/5) and
-  documentation (1,091/12) are within their budgets. The completion measurement
+  documentation (1,093/12) are within their budgets. The completion measurement
   before the review repairs was 4,816/44; the repairs' addition and the
   corrected counting are recorded under `Tolerances`, where the original
   deviation is also recorded.
@@ -1859,7 +1861,7 @@ closed without its ADR before `EP-M4`.
   dependency-inclusive; comparator role counts and secondary measures are
   reported; the two later fixture controls are linked; the `EP-M2` checkbox is
   consistent with completion; and the budget record uses the plan's
-  committed-diff command (5,660/52 code, 53/5 configuration, 1,091/12
+  committed-diff command (5,657/52 code, 53/5 configuration, 1,093/12
   documentation). No arm shape or decision changed.
 - 2026-12-03: applied the follow-up assessment. Arm H's witnesses and the
   property now pass the annotation port through `dyn DynTaskAnnotations`, so
@@ -1876,12 +1878,12 @@ closed without its ADR before `EP-M4`.
   ledger gained the S-driven comparator and secondary tables and the S-driving
   comparator sites and secondary measures; the plan's remaining 16-site figure
   is corrected to 17; and the measurement commit identifiers are the current
-  post-rebase equivalents, with the rebase explained. The budget is 5,660/52
-  code, 53/5 configuration, and 1,091/12 documentation. The budget exception
+  post-rebase equivalents, with the rebase explained. The budget is 5,657/52
+  code, 53/5 configuration, and 1,093/12 documentation. The budget exception
   and the decision-rule interpretation remain plan-owner decisions and are
   recorded as such.
 - 2026-12-11: the plan owner authorized raising the code ceiling to 8,000 net
-  lines (52-file limit unchanged; measured 5,660/52) and accepted the
+  lines (52-file limit unchanged; measured 5,657/52) and accepted the
   across-scenarios reading of the decision rule. The `Tolerances` section now
   carries the authorized ceiling, the spend breakdown, and the
   duplication/reuse record; ADR 009 and the experiment ledger record the
