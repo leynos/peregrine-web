@@ -1,6 +1,6 @@
 //! Contract for the approved binary-only Whitaker installer in pull-request CI.
 
-use serde_yaml::Value;
+use serde_json::Value;
 
 const CI: &str = include_str!("../.github/workflows/ci.yml");
 // The pin is held to its shape, a full commit SHA on the shared action. Which
@@ -41,7 +41,7 @@ fn check_install_step(step: &Value) -> Result<(), String> {
     }
     let inputs = step
         .get("with")
-        .and_then(Value::as_mapping)
+        .and_then(Value::as_object)
         .ok_or("Whitaker action inputs are missing")?;
     if inputs.get("cranelift").and_then(Value::as_str) != Some("true") {
         return Err("Whitaker must install its Cranelift component".into());
@@ -64,8 +64,8 @@ fn check_install_step(step: &Value) -> Result<(), String> {
 }
 
 fn check_installer(source: &str) -> Result<(), String> {
-    // serde_yaml rejects duplicate mapping keys rather than choosing one.
-    let workflow: Value = serde_yaml::from_str(source).map_err(|error| error.to_string())?;
+    // serde-saphyr rejects duplicate mapping keys rather than choosing one.
+    let workflow: Value = serde_saphyr::from_str(source).map_err(|error| error.to_string())?;
     let job = workflow
         .get("jobs")
         .and_then(|jobs| jobs.get("build-test"))
@@ -73,7 +73,7 @@ fn check_installer(source: &str) -> Result<(), String> {
     check_job_versions(job)?;
     let steps = job
         .get("steps")
-        .and_then(Value::as_sequence)
+        .and_then(Value::as_array)
         .ok_or("build-test steps are missing")?;
     check_steps(steps)
 }

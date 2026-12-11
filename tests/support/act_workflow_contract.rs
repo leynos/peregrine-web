@@ -1,6 +1,6 @@
 //! Contracts for the committed hosted and optional Act workflow routes.
 
-use serde_yaml::Value;
+use serde_json::Value;
 
 /// The mdtablefix version shared by the hosted and manual workflows.
 #[path = "act_workflow_mdtablefix.rs"]
@@ -83,14 +83,13 @@ pub(super) const ACTIONS: &[ActionContract] = &[
 /// Parses the exact source while rejecting duplicate YAML mapping keys.
 pub(super) fn document(source: &str) -> Read<Value> {
     validate_mapping_keys(&WorkflowSource(source))?;
-    Ok(serde_yaml::from_str(source)?)
+    Ok(serde_saphyr::from_str(source)?)
 }
 
 /// Reads a nested mapping key without making absent structure pass vacuously.
 fn at<'a>(value: &'a Value, path: &[&str]) -> Option<&'a Value> {
-    path.iter().try_fold(value, |node, key| {
-        node.as_mapping()?.get(Value::String((*key).into()))
-    })
+    path.iter()
+        .try_fold(value, |node, key| node.as_object()?.get(*key))
 }
 
 /// Reads one textual YAML scalar; quoted booleans remain textual inputs.
@@ -111,7 +110,7 @@ fn action_input(value: &Value, key: &str) -> Option<String> {
 /// Finds the named step in the build-test job.
 pub(super) fn step<'a>(document: &'a Value, name: &str) -> Option<(usize, &'a Value)> {
     at(document, &["jobs", "build-test", "steps"])?
-        .as_sequence()?
+        .as_array()?
         .iter()
         .enumerate()
         .find(|(_, item)| text(item, &["name"]) == Some(name))
@@ -124,7 +123,7 @@ fn valid_triggers(ci: &Value, act: &Value) -> bool {
 
 /// Requires exactly the hosted PR and null manual-dispatch event entries.
 fn valid_hosted_events(ci: &Value) -> bool {
-    let Some(events) = at(ci, &["on"]).and_then(Value::as_mapping) else {
+    let Some(events) = at(ci, &["on"]).and_then(Value::as_object) else {
         return false;
     };
     events.len() == 2
@@ -134,10 +133,10 @@ fn valid_hosted_events(ci: &Value) -> bool {
 
 /// Pins the sole PR field and its ordered textual update-event types.
 fn valid_pull_request_types(ci: &Value) -> bool {
-    let Some(pr) = at(ci, &["on", "pull_request"]).and_then(Value::as_mapping) else {
+    let Some(pr) = at(ci, &["on", "pull_request"]).and_then(Value::as_object) else {
         return false;
     };
-    let Some(types) = at(ci, &["on", "pull_request", "types"]).and_then(Value::as_sequence) else {
+    let Some(types) = at(ci, &["on", "pull_request", "types"]).and_then(Value::as_array) else {
         return false;
     };
     pr.len() == 1
@@ -150,7 +149,7 @@ fn valid_pull_request_types(ci: &Value) -> bool {
 
 /// Requires the optional full Act workflow to expose only null manual dispatch.
 fn valid_manual_events(act: &Value) -> bool {
-    let Some(events) = at(act, &["on"]).and_then(Value::as_mapping) else {
+    let Some(events) = at(act, &["on"]).and_then(Value::as_object) else {
         return false;
     };
     events.len() == 1 && at(act, &["on", "workflow_dispatch"]).is_some_and(Value::is_null)
@@ -158,7 +157,7 @@ fn valid_manual_events(act: &Value) -> bool {
 
 /// Checks the known action set before a fixture could replace any action.
 pub(super) fn valid_actions(ci: &Value) -> bool {
-    let Some(steps) = at(ci, &["jobs", "build-test", "steps"]).and_then(Value::as_sequence) else {
+    let Some(steps) = at(ci, &["jobs", "build-test", "steps"]).and_then(Value::as_array) else {
         return false;
     };
     let actions = steps
@@ -210,14 +209,14 @@ fn action_inputs_match(item: &Value, expected: &[(&str, &str)]) -> bool {
             actual.as_deref() == Some(*value)
         }
     }) && at(item, &["with"])
-        .and_then(Value::as_mapping)
-        .map_or(0, serde_yaml::Mapping::len)
+        .and_then(Value::as_object)
+        .map_or(0, serde_json::Map::len)
         == expected.len()
 }
 
 /// Checks the hosted suite path, step order, guards, and failure semantics.
 fn valid_ci_route(ci: &Value) -> bool {
-    let Some(steps) = at(ci, &["jobs", "build-test", "steps"]).and_then(Value::as_sequence) else {
+    let Some(steps) = at(ci, &["jobs", "build-test", "steps"]).and_then(Value::as_array) else {
         return false;
     };
     valid_hosted_job_policy(ci)
@@ -229,11 +228,11 @@ fn valid_ci_route(ci: &Value) -> bool {
 
 /// Requires one enabled hosted job with no shell or directory defaults.
 fn valid_hosted_job_policy(ci: &Value) -> bool {
-    let Some(jobs) = at(ci, &["jobs"]).and_then(Value::as_mapping) else {
+    let Some(jobs) = at(ci, &["jobs"]).and_then(Value::as_object) else {
         return false;
     };
     jobs.len() == 1
-        && jobs.contains_key(Value::String("build-test".into()))
+        && jobs.contains_key("build-test")
         && at(ci, &["jobs", "build-test", "if"]).is_none()
         && at(ci, &["defaults"]).is_none()
         && at(ci, &["jobs", "build-test", "defaults"]).is_none()
@@ -241,7 +240,7 @@ fn valid_hosted_job_policy(ci: &Value) -> bool {
 
 /// Requires exactly the two declared hosted job environment assignments.
 fn valid_hosted_environment(ci: &Value) -> bool {
-    let Some(environment) = at(ci, &["jobs", "build-test", "env"]).and_then(Value::as_mapping)
+    let Some(environment) = at(ci, &["jobs", "build-test", "env"]).and_then(Value::as_object)
     else {
         return false;
     };
@@ -314,7 +313,7 @@ fn valid_coverage_route(ci: &Value) -> bool {
 
 /// Checks that the manual full Act job still reaches its supported Make route.
 fn valid_manual_act_route(act: &Value) -> bool {
-    let Some(steps) = at(act, &["jobs", "act-validation", "steps"]).and_then(Value::as_sequence)
+    let Some(steps) = at(act, &["jobs", "act-validation", "steps"]).and_then(Value::as_array)
     else {
         return false;
     };

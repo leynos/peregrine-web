@@ -3,7 +3,7 @@
 use std::error::Error;
 
 use rstest::rstest;
-use serde_yaml::{Mapping, Value};
+use serde_json::{Map, Value};
 
 use super::super::{
     super::{ACT_VALIDATION_WORKFLOW, CI_WORKFLOW},
@@ -57,7 +57,7 @@ fn route_rejects_missing_and_wrongly_typed_jobs() {
     for (replacement, reason) in [
         (Value::Null, "null jobs"),
         (Value::String("build-test".to_owned()), "scalar jobs"),
-        (Value::Sequence(Vec::new()), "sequence jobs"),
+        (Value::Array(Vec::new()), "sequence jobs"),
     ] {
         let mut changed = original.clone();
         assert!(
@@ -82,12 +82,9 @@ fn route_rejects_missing_and_wrongly_typed_jobs() {
 
     let mut extra_job = original.clone();
     mapping_value_mut(&mut extra_job, "jobs")
-        .and_then(Value::as_mapping_mut)
+        .and_then(Value::as_object_mut)
         .expect("the committed jobs field must be a mapping")
-        .insert(
-            Value::String("unexpected-job".to_owned()),
-            Value::Mapping(Mapping::default()),
-        );
+        .insert("unexpected-job".to_owned(), Value::Object(Map::new()));
     rejects_changed_route(&original, &extra_job, "extra job");
 }
 
@@ -99,7 +96,7 @@ fn route_rejects_missing_and_wrongly_typed_jobs() {
     wrong_types: vec![
         JobFieldValueCase { field: "steps", replacement: Value::Null, reason: "null steps" },
         JobFieldValueCase { field: "steps", replacement: Value::String("not a sequence".to_owned()), reason: "scalar steps" },
-        JobFieldValueCase { field: "steps", replacement: Value::Mapping(Mapping::default()), reason: "mapping steps" },
+        JobFieldValueCase { field: "steps", replacement: Value::Object(Map::new()), reason: "mapping steps" },
     ],
 })]
 #[case::environment(RequiredJobFieldCase {
@@ -108,7 +105,7 @@ fn route_rejects_missing_and_wrongly_typed_jobs() {
     wrong_types: vec![
         JobFieldValueCase { field: "env", replacement: Value::Null, reason: "null hosted environment" },
         JobFieldValueCase { field: "env", replacement: Value::String("not a mapping".to_owned()), reason: "scalar hosted environment" },
-        JobFieldValueCase { field: "env", replacement: Value::Sequence(Vec::new()), reason: "sequence hosted environment" },
+        JobFieldValueCase { field: "env", replacement: Value::Array(Vec::new()), reason: "sequence hosted environment" },
     ],
 })]
 fn route_rejects_missing_and_wrongly_typed_job_fields(#[case] case: RequiredJobFieldCase) {
@@ -157,10 +154,10 @@ fn route_rejects_environment_mutations() {
         let environment = hosted_environment_mut(&mut changed)
             .expect("the committed hosted environment must be a mapping");
         if let Some(replacement_value) = replacement {
-            environment.insert(Value::String(name.to_owned()), replacement_value);
+            environment.insert(name.to_owned(), replacement_value);
         } else {
             assert!(
-                environment.remove(Value::String(name.to_owned())).is_some(),
+                environment.remove(name).is_some(),
                 "the {name} removal must alter the fixture"
             );
         }
@@ -268,7 +265,7 @@ fn route_rejects_execution_policy_mutations() {
 
     let mut defaults = original.clone();
     let defaults_value: Value =
-        serde_yaml::from_str("{run: {shell: sh}}").expect("parse job defaults mutation");
+        serde_saphyr::from_str("{run: {shell: sh}}").expect("parse job defaults mutation");
     replace_mapping_value(&mut defaults, "defaults", defaults_value)
         .expect("the workflow root must accept a defaults mutation");
     rejects_changed_route(&original, &defaults, "job defaults");
@@ -287,21 +284,19 @@ fn route_rejects_execution_policy_mutations() {
 fn committed_ci() -> Result<Value, Box<dyn Error>> { document(CI_WORKFLOW) }
 
 fn mapping_value_mut<'a>(value: &'a mut Value, key: &str) -> Option<&'a mut Value> {
-    value
-        .as_mapping_mut()?
-        .get_mut(Value::String(key.to_owned()))
+    value.as_object_mut()?.get_mut(key)
 }
 
 fn build_test_mut(ci: &mut Value) -> Option<&mut Value> {
     mapping_value_mut(mapping_value_mut(ci, "jobs")?, "build-test")
 }
 
-fn hosted_environment_mut(ci: &mut Value) -> Option<&mut Mapping> {
-    mapping_value_mut(build_test_mut(ci)?, "env")?.as_mapping_mut()
+fn hosted_environment_mut(ci: &mut Value) -> Option<&mut Map<String, Value>> {
+    mapping_value_mut(build_test_mut(ci)?, "env")?.as_object_mut()
 }
 
 fn route_steps_mut(ci: &mut Value) -> Option<&mut Vec<Value>> {
-    mapping_value_mut(build_test_mut(ci)?, "steps")?.as_sequence_mut()
+    mapping_value_mut(build_test_mut(ci)?, "steps")?.as_array_mut()
 }
 
 fn named_step_mut<'a>(ci: &'a mut Value, name: &str) -> Option<&'a mut Value> {
@@ -311,15 +306,11 @@ fn named_step_mut<'a>(ci: &'a mut Value, name: &str) -> Option<&'a mut Value> {
 }
 
 fn remove_mapping_key(value: &mut Value, key: &str) -> Option<Value> {
-    value
-        .as_mapping_mut()?
-        .remove(Value::String(key.to_owned()))
+    value.as_object_mut()?.remove(key)
 }
 
 fn replace_mapping_value(value: &mut Value, key: &str, replacement: Value) -> Option<()> {
-    value
-        .as_mapping_mut()?
-        .insert(Value::String(key.to_owned()), replacement);
+    value.as_object_mut()?.insert(key.to_owned(), replacement);
     Some(())
 }
 

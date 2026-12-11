@@ -39,8 +39,8 @@ fn hosted_gate_and_manual_act_have_distinct_routes() {
 #[rstest]
 #[case::malformed_ci("jobs: [\n", true, "line")]
 #[case::malformed_act("jobs: [\n", false, "line")]
-#[case::duplicate_ci("jobs: {}\njobs: {}\n", true, "duplicate entry")]
-#[case::duplicate_act("jobs: {}\njobs: {}\n", false, "duplicate entry")]
+#[case::duplicate_ci("jobs: {}\njobs: {}\n", true, "duplicate mapping key: jobs")]
+#[case::duplicate_act("jobs: {}\njobs: {}\n", false, "duplicate mapping key: jobs")]
 fn workflow_source_errors_survive_contract_validation(
     #[case] invalid_source: &str,
     #[case] invalid_ci: bool,
@@ -53,7 +53,7 @@ fn workflow_source_errors_survive_contract_validation(
     };
     let error = contracts_hold(ci, act).expect_err("invalid workflow YAML must return its error");
     assert!(
-        error.downcast_ref::<serde_yaml::Error>().is_some(),
+        error.downcast_ref::<serde_saphyr::Error>().is_some(),
         "the contract boundary must preserve the original YAML error type: {error}"
     );
     assert!(

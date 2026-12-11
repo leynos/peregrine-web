@@ -1,7 +1,7 @@
 //! Direct regressions for workflow step predicates and scalar action inputs.
 
 use rstest::rstest;
-use serde_yaml::Value;
+use serde_json::Value;
 
 use super::super::{CI_WORKFLOW, action_inputs_match, document, policy, step, valid_actions};
 
@@ -28,11 +28,11 @@ fn required_conditions_reject_missing_wrong_and_nontext_values(#[case] name: &st
     ] {
         let mut changed = original.clone();
         let mapping = changed
-            .as_mapping_mut()
+            .as_object_mut()
             .expect("guarded step must be a mapping");
-        mapping.remove(Value::String("if".into()));
+        mapping.remove("if");
         if let Some(condition) = replacement {
-            mapping.insert(Value::String("if".into()), condition);
+            mapping.insert("if".into(), condition);
         }
         assert_ne!(changed, *original, "condition mutation must change {name}");
         assert!(
@@ -73,7 +73,7 @@ fn step_policy_retains_scripts_guards_and_action_fallback(
     #[case] source: &str,
     #[case] expected: bool,
 ) {
-    let value: Value = serde_yaml::from_str(source).expect("parse direct step fixture");
+    let value: Value = serde_saphyr::from_str(source).expect("parse direct step fixture");
     assert_eq!(
         policy::known_step(&value),
         expected,
@@ -102,7 +102,7 @@ fn action_inputs_preserve_scalar_conversions_and_mapping_count(
     #[case] inputs: &[(&str, &str)],
     #[case] expected: bool,
 ) {
-    let value: Value = serde_yaml::from_str(source).expect("parse action input fixture");
+    let value: Value = serde_saphyr::from_str(source).expect("parse action input fixture");
     assert_eq!(
         action_inputs_match(&value, inputs),
         expected,
@@ -135,9 +135,9 @@ fn hosted_actions_reject_changed_order_and_extra_inputs() {
         .expect("checkout step");
     let inputs = checkout
         .get_mut("with")
-        .and_then(Value::as_mapping_mut)
+        .and_then(Value::as_object_mut)
         .expect("checkout input mapping");
-    inputs.insert(Value::String("extra".into()), Value::String("true".into()));
+    inputs.insert("extra".into(), Value::String("true".into()));
     assert_ne!(
         extra_input, ci,
         "extra input mutation must change source model"
@@ -154,14 +154,14 @@ fn hosted_steps_mut(value: &mut Value) -> Option<&mut Vec<Value>> {
         .get_mut("jobs")
         .and_then(|jobs| jobs.get_mut("build-test"))
         .and_then(|job| job.get_mut("steps"))
-        .and_then(Value::as_sequence_mut)
+        .and_then(Value::as_array_mut)
 }
 
 #[rstest]
 #[case::absent(None)]
 #[case::null(Some(Value::Null))]
 #[case::scalar(Some(Value::String("malformed".into())))]
-#[case::sequence(Some(Value::Sequence(Vec::new())))]
+#[case::sequence(Some(Value::Array(Vec::new())))]
 fn hosted_no_input_action_preserves_nonmapping_with(#[case] replacement: Option<Value>) {
     let mut ci = document(CI_WORKFLOW).expect("parse no-input hosted fixture");
     let steps = hosted_steps_mut(&mut ci).expect("hosted no-input fixture steps");
@@ -169,10 +169,10 @@ fn hosted_no_input_action_preserves_nonmapping_with(#[case] replacement: Option<
         .iter_mut()
         .find(|item| super::super::text(item, &["name"]) == Some("Setup uv"))
         .expect("Setup uv is the no-input action");
-    let mapping = setup_uv.as_mapping_mut().expect("Setup uv mapping");
-    mapping.remove(Value::String("with".into()));
+    let mapping = setup_uv.as_object_mut().expect("Setup uv mapping");
+    mapping.remove("with");
     if let Some(value) = replacement {
-        mapping.insert(Value::String("with".into()), value);
+        mapping.insert("with".into(), value);
     }
     assert!(
         valid_actions(&ci),
@@ -187,11 +187,8 @@ fn checkout_name_exception_remains_accepted() {
         .expect("checkout fixture steps")
         .first_mut()
         .expect("checkout fixture step")
-        .as_mapping_mut()
+        .as_object_mut()
         .expect("checkout fixture mapping");
-    checkout.insert(
-        Value::String("name".into()),
-        Value::String("custom checkout name".into()),
-    );
+    checkout.insert("name".into(), Value::String("custom checkout name".into()));
     assert!(valid_actions(&ci), "checkout retains its name exception");
 }
