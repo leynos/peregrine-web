@@ -228,9 +228,9 @@ Spend record. Net lines at the acceptance candidate, by area:
 | Composition root and validation | 502       | 2      | arm wiring, named cases, table post-conditions                           |
 | Outbound adapters               | 110       | 4      | immutable task and annotation stores, fixed clock                        |
 | Example entry point             | 29        | 1      | silent executable                                                        |
-| Test support                    | 1,158     | 5      | specimen mount, counting ports, generators, oracle, fixtures             |
-| Integration test binaries       | 1,379     | 8      | named, BDD, property, contract, layering, executable, failures, identity |
-| Compile fixtures and baselines  | 1,603     | 17     | ten fixtures and seven reviewed `.stderr` files                          |
+| Test support                    | 1,149     | 5      | specimen mount, counting ports, generators, oracle, fixtures             |
+| Integration test binaries       | 1,393     | 8      | named, BDD, property, contract, layering, executable, failures, identity |
+| Compile fixtures and baselines  | 1,595     | 17     | ten fixtures and seven reviewed `.stderr` files                          |
 | Feature file and snapshot       | 46        | 2      | Gherkin scenarios, rendered outcome table                                |
 | Build-tool support              | 21        | 4      | `rust-src` preflight and the nested-build warm-up route                  |
 | **Total**                       | **5,657** | **52** |                                                                          |
