@@ -6,7 +6,6 @@ publish = false
 description = "A heretical entity-first web framework"
 license = "ISC"
 repository = "https://github.com/leynos/peregrine-web"
-homepage = "https://github.com/leynos/peregrine-web"
 readme = "README.md"
 keywords = ["web"]
 categories = ["network"]
