@@ -73,7 +73,8 @@ fn step_policy_retains_scripts_guards_and_action_fallback(
     #[case] source: &str,
     #[case] expected: bool,
 ) {
-    let value: Value = serde_saphyr::from_str(source).expect("parse direct step fixture");
+    let value: Value =
+        crate::workflow_yaml::parse_value(source).expect("parse direct step fixture");
     assert_eq!(
         policy::known_step(&value),
         expected,
@@ -84,6 +85,7 @@ fn step_policy_retains_scripts_guards_and_action_fallback(
 #[rstest]
 #[case::string("with: {key: 'true'}", &[("key", "true")], true)]
 #[case::boolean("with: {key: true}", &[("key", "true")], true)]
+#[case::yaml11_off("with: {key: off}", &[("key", "false")], false)]
 #[case::number("with: {key: 42}", &[("key", "42")], true)]
 #[case::wrong_value("with: {key: false}", &[("key", "true")], false)]
 #[case::null_input("with: {key: null}", &[("key", "true")], false)]
@@ -102,7 +104,8 @@ fn action_inputs_preserve_scalar_conversions_and_mapping_count(
     #[case] inputs: &[(&str, &str)],
     #[case] expected: bool,
 ) {
-    let value: Value = serde_saphyr::from_str(source).expect("parse action input fixture");
+    let value: Value =
+        crate::workflow_yaml::parse_value(source).expect("parse action input fixture");
     assert_eq!(
         action_inputs_match(&value, inputs),
         expected,

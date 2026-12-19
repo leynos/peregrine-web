@@ -2,6 +2,10 @@
 
 use serde_json::Value;
 
+/// Strict YAML parsing shared by the workflow contract tests.
+#[path = "support/workflow_yaml.rs"]
+mod workflow_yaml;
+
 const CI: &str = include_str!("../.github/workflows/ci.yml");
 // The pin is held to its shape, a full commit SHA on the shared action. Which
 // revisions are acceptable (those that cannot build the rolling suite from
@@ -65,7 +69,7 @@ fn check_install_step(step: &Value) -> Result<(), String> {
 
 fn check_installer(source: &str) -> Result<(), String> {
     // serde-saphyr rejects duplicate mapping keys rather than choosing one.
-    let workflow: Value = serde_saphyr::from_str(source).map_err(|error| error.to_string())?;
+    let workflow: Value = workflow_yaml::parse_value(source).map_err(|error| error.to_string())?;
     let job = workflow
         .get("jobs")
         .and_then(|jobs| jobs.get("build-test"))

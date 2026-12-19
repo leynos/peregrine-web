@@ -11,6 +11,10 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+/// Strict YAML parsing shared by the workflow contract tests.
+#[path = "support/workflow_yaml.rs"]
+mod workflow_yaml;
+
 const MAKEFILE: &str = include_str!("../Makefile");
 const CI_WORKFLOW: &str = include_str!("../.github/workflows/ci.yml");
 
@@ -122,7 +126,7 @@ struct Workflow {
 impl Workflow {
     /// Decodes workflow YAML, keeping only what the contract reads.
     fn parse(text: &str) -> Result<Self, serde_saphyr::Error> {
-        let parsed: Value = serde_saphyr::from_str(text)?;
+        let parsed: Value = workflow_yaml::parse_value(text)?;
         let mapping = parsed.get("jobs").and_then(Value::as_object).cloned();
         let jobs = mapping
             .unwrap_or_default()

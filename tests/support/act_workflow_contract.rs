@@ -83,7 +83,7 @@ pub(super) const ACTIONS: &[ActionContract] = &[
 /// Parses the exact source while rejecting duplicate YAML mapping keys.
 pub(super) fn document(source: &str) -> Read<Value> {
     validate_mapping_keys(&WorkflowSource(source))?;
-    Ok(serde_saphyr::from_str(source)?)
+    Ok(crate::workflow_yaml::parse_value(source)?)
 }
 
 /// Reads a nested mapping key without making absent structure pass vacuously.

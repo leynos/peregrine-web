@@ -264,8 +264,8 @@ fn route_rejects_execution_policy_mutations() {
     rejects_changed_route(&original, &disabled, "disabled job");
 
     let mut defaults = original.clone();
-    let defaults_value: Value =
-        serde_saphyr::from_str("{run: {shell: sh}}").expect("parse job defaults mutation");
+    let defaults_value: Value = crate::workflow_yaml::parse_value("{run: {shell: sh}}")
+        .expect("parse job defaults mutation");
     replace_mapping_value(&mut defaults, "defaults", defaults_value)
         .expect("the workflow root must accept a defaults mutation");
     rejects_changed_route(&original, &defaults, "job defaults");

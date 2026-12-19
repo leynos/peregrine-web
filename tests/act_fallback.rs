@@ -2,11 +2,15 @@
 
 use serde_json::Value;
 
+/// Strict YAML parsing shared by the workflow contract tests.
+#[path = "support/workflow_yaml.rs"]
+mod workflow_yaml;
+
 const CI: &str = include_str!("../.github/workflows/ci.yml");
 
 fn fallback_has_disabled_nested_act(source: &str) -> Result<bool, serde_saphyr::Error> {
     // Parsing to Value rejects duplicate YAML mapping keys.
-    let workflow: Value = serde_saphyr::from_str(source)?;
+    let workflow: Value = workflow_yaml::parse_value(source)?;
     let Some(steps) = workflow
         .get("jobs")
         .and_then(|jobs| jobs.get("build-test"))

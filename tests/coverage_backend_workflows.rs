@@ -2,6 +2,10 @@
 
 use serde_json::Value;
 
+/// Strict YAML parsing shared by the workflow contract tests.
+#[path = "support/workflow_yaml.rs"]
+mod workflow_yaml;
+
 const CI: &str = include_str!("../.github/workflows/ci.yml");
 const MAIN: &str = include_str!("../.github/workflows/coverage-main.yml");
 const ACT: &str = include_str!("../.github/workflows/act-validation.yml");
@@ -15,8 +19,11 @@ fn string<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
 }
 
 fn parse_workflow(source: &str) -> Result<Value, serde_saphyr::Error> {
-    serde_saphyr::from_str::<serde_json::Map<String, serde_json::Value>>(source)?;
-    serde_saphyr::from_str(source)
+    serde_saphyr::from_str_with_options::<serde_json::Map<String, serde_json::Value>>(
+        source,
+        workflow_yaml::options(),
+    )?;
+    workflow_yaml::parse_value(source)
 }
 
 /// Measured coverage needs lld without the development-only linker or frontend.

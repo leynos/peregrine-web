@@ -51,7 +51,7 @@ impl ActSmoke {
             return Err("production workflow has an unmapped command, action, or guard".into());
         }
         validate_mapping_keys(&WorkflowSource(CI_WORKFLOW))?;
-        let mut workflow: Value = serde_saphyr::from_str(CI_WORKFLOW)?;
+        let mut workflow: Value = crate::workflow_yaml::parse_value(CI_WORKFLOW)?;
         if !contract::valid_actions(&workflow) {
             return Err("an action pin or input lacks its approved fixture mapping".into());
         }

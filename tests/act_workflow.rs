@@ -12,6 +12,9 @@ mod model;
 /// Optional real Act compatibility test over derived fixture actions.
 #[path = "support/act_workflow_smoke.rs"]
 mod smoke;
+/// Strict YAML parsing shared by the workflow contract tests.
+#[path = "support/workflow_yaml.rs"]
+mod workflow_yaml;
 use model::{Step, Workflow};
 
 /// Committed manual Act validation workflow.
@@ -297,7 +300,7 @@ fn parse_ci_workflow(source: WorkflowSource<'_>) -> Workflow {
     if let Err(error) = validate_mapping_keys(&source) {
         panic!("the CI workflow must have unique YAML mapping keys: {error}");
     }
-    match serde_saphyr::from_str(source.0) {
+    match serde_saphyr::from_str_with_options(source.0, workflow_yaml::options()) {
         Ok(workflow) => workflow,
         Err(error) => panic!("the CI workflow must be valid YAML: {error}"),
     }
@@ -334,7 +337,7 @@ fn parse_workflow_source(workflow_source: WorkflowSource<'_>) -> Workflow {
     if let Err(error) = validate_mapping_keys(&workflow_source) {
         panic!("the Act validation workflow must have unique YAML mapping keys: {error}");
     }
-    match serde_saphyr::from_str(workflow_source.0) {
+    match serde_saphyr::from_str_with_options(workflow_source.0, workflow_yaml::options()) {
         Ok(workflow) => workflow,
         Err(error) => panic!("the Act validation workflow must be valid YAML: {error}"),
     }
@@ -342,8 +345,11 @@ fn parse_workflow_source(workflow_source: WorkflowSource<'_>) -> Workflow {
 
 /// Validates YAML mappings before typed deserialisation.
 fn validate_mapping_keys(workflow_source: &WorkflowSource<'_>) -> Result<(), serde_saphyr::Error> {
-    serde_saphyr::from_str::<serde_json::Map<String, serde_json::Value>>(workflow_source.0)
-        .map(|_| ())
+    serde_saphyr::from_str_with_options::<serde_json::Map<String, serde_json::Value>>(
+        workflow_source.0,
+        workflow_yaml::options(),
+    )
+    .map(|_| ())
 }
 
 /// Determines whether prerequisites precede the Act test step.

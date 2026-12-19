@@ -25,8 +25,11 @@ fn string<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
 
 /// Parse YAML twice so duplicate mapping keys cannot silently override a job.
 pub(super) fn workflow(source: &str) -> Result<Value, serde_saphyr::Error> {
-    serde_saphyr::from_str::<serde_json::Map<String, serde_json::Value>>(source)?;
-    serde_saphyr::from_str(source)
+    serde_saphyr::from_str_with_options::<serde_json::Map<String, serde_json::Value>>(
+        source,
+        crate::workflow_yaml::options(),
+    )?;
+    crate::workflow_yaml::parse_value(source)
 }
 
 /// Discover committed workflow documents instead of fixing today's job names.

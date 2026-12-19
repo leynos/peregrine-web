@@ -86,6 +86,10 @@ fn workflow_mutations_break_the_contract() {
             CI_WORKFLOW.replace("cranelift: 'true'", "cranelift: 'false'"),
         ),
         (
+            "unquoted YAML 1.1 off input",
+            CI_WORKFLOW.replace("persist-credentials: false", "persist-credentials: off"),
+        ),
+        (
             "missing installer",
             CI_WORKFLOW.replace("- name: Install Whitaker", "- name: Missing Whitaker"),
         ),
