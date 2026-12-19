@@ -136,6 +136,17 @@ response writing. These helpers do not form cross-suite frameworks. The private
 `step_text` helper is limited to named CI workflow step text lookup for
 `valid_ci_commands` and `valid_coverage_route`; it is not a general validator.
 
+Workflow and Make contract tests parse YAML with the `serde-saphyr` dev
+dependency, declared with `default-features = false` and only the `deserialize`
+and `serialize` features. The shared `workflow_yaml` test-support parser enables
+`strict_booleans`, so only YAML 1.2 core-schema spellings become booleans:
+unquoted `off`, `yes`, and `no` remain text and cannot satisfy an action-input
+contract that expects `"false"` or `"true"`. Parsed workflows are traversed as
+`serde_json::Value`; mapping keys iterate in sorted order, while sequence order
+is preserved. Duplicate mapping keys are rejected by the parser.
+`workflow_yaml` is limited to the workflow contract test crates and is not a
+general application YAML helper.
+
 The separate `.github/workflows/act-validation.yml` workflow runs only on
 manual dispatch. It exercises the full workflow through Act in Docker to check
 local Act compatibility, including step routing, action execution, shell
