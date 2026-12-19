@@ -2,6 +2,9 @@
 
 #[path = "support/build_tool_workflows.rs"]
 mod support;
+/// Strict YAML parsing shared by the workflow contract tests.
+#[path = "support/workflow_yaml.rs"]
+mod workflow_yaml;
 
 use support::{workflow, workflow_violations, workflows};
 

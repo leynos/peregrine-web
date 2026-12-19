@@ -9,7 +9,11 @@
 
 use std::collections::BTreeMap;
 
-use serde_yaml::Value;
+use serde_json::Value;
+
+/// Strict YAML parsing shared by the workflow contract tests.
+#[path = "support/workflow_yaml.rs"]
+mod workflow_yaml;
 
 const MAKEFILE: &str = include_str!("../Makefile");
 const CI_WORKFLOW: &str = include_str!("../.github/workflows/ci.yml");
@@ -121,18 +125,15 @@ struct Workflow {
 
 impl Workflow {
     /// Decodes workflow YAML, keeping only what the contract reads.
-    fn parse(text: &str) -> Result<Self, serde_yaml::Error> {
-        let parsed: Value = serde_yaml::from_str(text)?;
-        let mapping = parsed.get("jobs").and_then(Value::as_mapping).cloned();
+    fn parse(text: &str) -> Result<Self, serde_saphyr::Error> {
+        let parsed: Value = workflow_yaml::parse_value(text)?;
+        let mapping = parsed.get("jobs").and_then(Value::as_object).cloned();
         let jobs = mapping
             .unwrap_or_default()
             .into_iter()
             .map(|(name, job)| {
-                let steps = job.get("steps").and_then(Value::as_sequence).cloned();
-                (
-                    name.as_str().unwrap_or_default().to_owned(),
-                    steps.unwrap_or_default(),
-                )
+                let steps = job.get("steps").and_then(Value::as_array).cloned();
+                (name, steps.unwrap_or_default())
             })
             .collect();
         Ok(Self { jobs })
