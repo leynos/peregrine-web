@@ -19,7 +19,8 @@ use serde_json::Value;
 ///     serde_saphyr::from_str_with_options("flag: off", workflow_yaml::options())?;
 /// assert_eq!(
 ///     value.get("flag"),
-///     Some(&serde_json::Value::String("off".to_owned()))
+///     Some(&serde_json::Value::String("off".to_owned())),
+///     "strict parsing must retain `off` as text"
 /// );
 /// # Ok(())
 /// # }
@@ -40,7 +41,8 @@ pub(crate) fn options() -> serde_saphyr::Options {
 /// let value = workflow_yaml::parse_value("enabled: off")?;
 /// assert_eq!(
 ///     value.get("enabled"),
-///     Some(&serde_json::Value::String("off".to_owned()))
+///     Some(&serde_json::Value::String("off".to_owned())),
+///     "strict parsing must retain `off` as text"
 /// );
 /// # Ok(())
 /// # }
