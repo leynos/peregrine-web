@@ -331,7 +331,11 @@ Limits:
   `.github/workflows/dependency-floors.yml` added; the target passes with every
   direct dependency at its floor and both `INV-FLOOR` negative controls fail as
   required (see `Artefacts and notes`).
-- [ ] `EP-M4` Development-dependency feature narrowing.
+- [x] (2026-12-25) `EP-M4` Development-dependency feature narrowing: `proptest`
+  narrowed to `std` (commit `799f531`) and `rstest-bdd` narrowed with defaults
+  disabled (commit `174dec6`); `make lint` and `make test` pass after each
+  narrowing, and `make deny` and `make check-dependency-floors` pass after the
+  last. Resolved packages fall from 237 to 231 (see `Artefacts and notes`).
 - [ ] `EP-M5` Documentation closure and roadmap update.
 
 ## Surprises & discoveries
@@ -765,6 +769,10 @@ Limits:
   `lint-whitaker`-style user installs and CI's `cargo binstall`. Date/Author:
   2026-12-25, implementation agent.
 
+- D21. Decision: keep only the `proptest` and `rstest-bdd` narrowings from
+  `EP-M4`; a probe narrowing `toml` to `std`, `serde`, and `parse` changed no
+  resolved package and was reverted. Record both `feature-rationale` strings
+  beside their records. Date/Author: 2026-12-25, implementation agent.
 - D20. Decision: split the `dependency-floors` workflow shape assertions into
   `tests/build_tool_workflows/floors.rs` (a `#[path]` child module of
   `tests/build_tool_workflows.rs`) to keep both files under the 400-line limit,
