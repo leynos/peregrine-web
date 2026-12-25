@@ -29,7 +29,7 @@ mockable = { version = "3.0.0", default-features = false }
 pretty_assertions = "1.4.1"
 proptest = { version = "1.9.0", default-features = false, features = ["std"] }
 rstest = { version = "0.27.0", default-features = false }
-rstest-bdd = "0.6.0"
+rstest-bdd = { version = "0.6.0", default-features = false }
 rstest-bdd-macros = "0.6.0"
 semver = "1.0.28"
 serde = { version = "1.0.228", features = ["derive"] }
@@ -113,6 +113,7 @@ feature-rationale = "async-timeout and crate-name features are unused; only fixt
 [package.metadata.dependency-baseline.dev-dependencies.rstest-bdd]
 purpose = "Runtime support for the generated BDD step bindings."
 used-by = ["tests/resource_policy_spike_bdd.rs", "tests/service_injection_bdd.rs", "tests/dependency_baseline/bdd.rs"]
+feature-rationale = "diagnostics adds Fluent localization and serde reporting that no scenario reads; the bounded scenarios only need step execution"
 
 [package.metadata.dependency-baseline.dev-dependencies.rstest-bdd-macros]
 purpose = "Scenario, given, when, and then attribute macros for BDD features."
