@@ -1023,6 +1023,7 @@ dependencies = [
  "rstest",
  "rstest-bdd",
  "rstest-bdd-macros",
+ "semver",
  "serde",
  "serde-saphyr",
  "serde_json",

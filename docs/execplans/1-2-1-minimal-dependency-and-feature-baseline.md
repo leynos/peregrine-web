@@ -317,7 +317,10 @@ Limits:
   `adr-0008` does.
 - [x] (2026-12-25) `EP-M0` Baseline gates recorded: `check-fmt`, `lint`, and
   `test` pass on `6816528` (see `Artefacts and notes`).
-- [ ] `EP-M1` Manifest contract and in-manifest register.
+- [x] (2026-12-25) `EP-M1` Manifest contract and in-manifest register: 54
+  `dependency_baseline` tests pass, the property was seeded-fault checked, and
+  the single-dependency admission controls fail and pass as required (see
+  `Artefacts and notes`).
 - [ ] `EP-M2` Licence, source, and ban gate.
 - [ ] `EP-M3` Caret-floor compatibility check.
 - [ ] `EP-M4` Development-dependency feature narrowing.
@@ -343,6 +346,16 @@ Limits:
   25 direct dependencies (6 runtime, 19 development including `insta`);
   `Cargo.lock` resolves 236 non-root packages. The R4 contract owners are
   unchanged in shape, so the planned updates still apply.
+- Observation (2026-12-25, `EP-M1`): the real manifest has 25 direct
+  declarations (6 runtime, 19 development including `insta` and `semver`), not
+  26 as the draft's `EP-M1` text said. The first red run listed 25 unrecorded
+  declarations; every one now has a record. Impact: the register has 25
+  records; the 26 in `EP-M1` and the budget survey was an over-count.
+- Observation (2026-12-25, `EP-M1`): an `optional = true` dependency is
+  reported once under the `features` rule, because `read_table_form` rejects
+  the key with the design §11 feature-matrix diagnostic and does not extract
+  the declaration. Impact: the combined-report snapshot and the feature-matrix
+  table case both assert that rule tag.
 - Observation (2026-12-25, `EP-M0`): the host no longer has `cargo-deny`
   0.20.2; it has 0.22.1 in `~/.cargo/bin` and 0.22.0 in `~/.local/bin`. The pin
   `tools/cargo-deny/VERSION` and the CI installer must agree with whatever
@@ -677,6 +690,21 @@ Limits:
   moving system-wide binaries. Rationale: R7 asks for one version source; the
   local drift observation showed a bare `cargo deny` would otherwise pick an
   unpinned 0.22.1. Date/Author: 2026-12-25, implementation agent.
+
+- D18. Decision: shape the extraction and reporting APIs as
+  `scan_manifest(&toml::Table) -> ManifestScan { declarations, diagnostics }`
+  and `record_diagnostics(...) -> Vec<Diagnostic>`, assembled by a sorted
+  `report::Report`; place the snapshot test in
+  `tests/dependency_baseline/snapshot.rs` so `insta` writes under
+  `tests/dependency_baseline/snapshots/`; split the unit-case tables into
+  `manifest_cases.rs` and `records_cases.rs`; and attribute an optional
+  dependency only to the `features` rule. Rationale: keeping each module under
+  400 lines and each diagnostic tied to one rule; the plan named the files and
+  responsibilities but not this exact split. The contract tests use `assert!`
+  with custom messages and `return Err(...)` from `Result`-returning tests
+  rather than googletest matchers, because the diagnostics are one-line strings
+  compared directly and the fixture returns `Result`. Date/Author: 2026-12-25,
+  implementation agent.
 
 No question is open. Closed questions:
 
@@ -1235,8 +1263,9 @@ already added it; implement `requirement.rs` (classification), `manifest.rs`
 (extraction and table checks), and `records.rs` (record parsing and
 comparison). Then write the records under
 `[package.metadata.dependency-baseline]` in `Cargo.toml`, after
-`[dev-dependencies]`, one table per record. There are 26. The `insta` record
-uses D16's strings for whichever merge order applies. For example:
+`[dev-dependencies]`, one table per record. There are 25 (6 runtime, 19
+development; the draft's 26 was an over-count). The `insta` record uses D16's
+strings for whichever merge order applies. For example:
 
 ```toml
 [package.metadata.dependency-baseline.dev-dependencies.proptest]
@@ -1595,13 +1624,13 @@ Implementation evidence is appended per milestone below.
 `c2a53ce` plus this plan):
 
 ```plaintext
-$ make check-fmt   -> exit 0, "37 files left unchanged." after re-wrapping this plan
-$ make lint        -> exit 0, 317 s (yamllint, actionlint, doc, Clippy, Whitaker)
-$ make test        -> exit 0, 325 s, nextest 387/387 passed (1 skipped), 26 doctests
+make check-fmt   -> exit 0, "37 files left unchanged." after re-wrapping this plan
+make lint        -> exit 0, 317 s (yamllint, actionlint, doc, Clippy, Whitaker)
+make test        -> exit 0, 325 s, nextest 387/387 passed (1 skipped), 26 doctests
 ```
 
 The only failure found was `mdtablefix` re-wrapping this plan, a formatting
-artifact of the plan edit, fixed before committing; `make lint` and `make test`
+artefact of the plan edit, fixed before committing; `make lint` and `make test`
 passed on the same candidate. Logs:
 `/tmp/{check-fmt,lint,test}-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline.out`.
 The host now has `cargo-deny` 0.20.2 installed in `~/.local/bin` from the CI
@@ -1611,6 +1640,30 @@ which supersedes the earlier drift observation: the Make target must find this
 version ahead of `~/.cargo/bin`'s 0.22.1, which is achieved by putting
 `$(USER_BIN_PATH)` first in the preflight PATH exactly as `lint-whitaker` does
 (D17).
+
+`EP-M1` manifest contract evidence (2026-12-25):
+
+```plaintext
+$ cargo nextest run --test dependency_baseline          -> 54 passed (green)
+Red run 1 (tests declared, module files absent)         -> E0583 missing modules
+Red run 2 (module stubs without semver)                 -> unresolved semver import
+Red run 3 (records absent)                              -> 52 passed, 2 failed:
+  dependencies.insta: unrecorded ... (25 declarations)
+  snapshot combined_diagnostics pending
+L-CLASSIFY seeded fault (major == 0 rejected)           -> property failed at
+  requirement 0.0.0 (template {a}.{b}.{c}, crate a) must classify like 1.2.3
+Single-dependency admission (insta record removed)      -> failed
+  dev-dependencies.insta: unrecorded: declaration has no dependency-baseline record
+Non-caret control (http = "~1.5.0")                     -> failed
+  dependencies.http: requirement `~1.5.0` must use the caret operator, found Tilde
+```
+
+Logs: `/tmp/m1-red-1.out`, `/tmp/m1-red-2.out`, `/tmp/m1-red-3.out`,
+`/tmp/m1-green.out`, `/tmp/m1-seeded-fault.out`,
+`/tmp/m1-admission-unrecorded.out`, `/tmp/m1-admission-noncaret.out`. The
+accepted snapshot is
+`tests/dependency_baseline/snapshots/dependency_baseline__snapshot__combined_diagnostics.snap`
+(10 sorted lines, one per violated rule).
 
 ## Interfaces and dependencies
 

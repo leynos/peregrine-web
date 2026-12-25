@@ -1,0 +1,14 @@
+---
+source: tests/dependency_baseline/snapshot.rs
+expression: report.render()
+---
+dependencies.blank: record: purpose must not be empty
+dependencies.http: caret: `~1.5.0` must use the caret operator, found Tilde
+dependencies.orphan: orphan: record names no declared dependency
+dependencies.pathdep: form: unreviewed key `path`
+dependencies.thiserror: features: optional dependencies require the design §11 feature matrix
+dev-dependencies.ghostpath: used-by: path `missing/path` does not exist
+dev-dependencies.missing: unrecorded: declaration has no dependency-baseline record
+dev-dependencies.proptest: feature-rationale: customized features require a feature-rationale
+dev-dependencies.unused: feature-rationale: feature-rationale is present for a default declaration
+features: features: the crate must not declare Cargo features without the design §11 matrix

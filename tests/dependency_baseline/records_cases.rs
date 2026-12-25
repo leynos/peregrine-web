@@ -1,0 +1,89 @@
+//! Table cases for the records module.
+
+use camino::Utf8Path;
+use rstest::rstest;
+
+use super::record_diagnostics;
+use crate::manifest::{parse_manifest, scan_manifest};
+
+/// Runs record checking over a fixture manifest rooted at the repository.
+fn diagnostics(source: &str) -> Vec<String> {
+    let manifest = parse_manifest("fixture.toml", source).expect("fixture must parse");
+    let scan = scan_manifest(&manifest);
+    let root = Utf8Path::new(env!("CARGO_MANIFEST_DIR"));
+    record_diagnostics(&manifest, &scan.declarations, root)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// A matching record passes.
+#[rstest]
+#[case::string(
+    "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
+     \"Byte buffers.\"\nused-by = [\"src\"]\n",
+    true
+)]
+#[case::missing_record("bytes = \"1.12.1\"\n", false)]
+fn recorded_declaration_passes_or_fails(#[case] body: &str, #[case] expected_empty: bool) {
+    let source = format!("[package]\nname = \"fixture\"\n[dependencies]\n{body}");
+    let found = diagnostics(&source);
+    assert_eq!(
+        found.is_empty(),
+        expected_empty,
+        "diagnostics for {body:?}: {found:?}"
+    );
+    if !expected_empty {
+        assert!(
+            found
+                .iter()
+                .any(|line| line.starts_with("dependencies.bytes: unrecorded:")),
+            "the diagnostic must name the crate as unrecorded: {found:?}"
+        );
+    }
+}
+
+/// Each record-rule violation is reported with the crate and rule named.
+#[rstest]
+#[case::orphan(
+    "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
+     \"Bytes.\"\nused-by = \
+     [\"src\"]\n[package.metadata.dependency-baseline.dependencies.ghost]\npurpose = \
+     \"Ghost.\"\nused-by = [\"src\"]\n",
+    "dependencies.ghost: orphan:"
+)]
+#[case::empty_purpose(
+    "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
+     \"\"\nused-by = [\"src\"]\n",
+    "dependencies.bytes: record:"
+)]
+#[case::missing_path(
+    "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
+     \"Bytes.\"\nused-by = [\"no/such/path\"]\n",
+    "dependencies.bytes: used-by:"
+)]
+#[case::missing_rationale(
+    "bytes = { version = \"1.12.1\", default-features = false \
+     }\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \"Bytes.\"\nused-by \
+     = [\"src\"]\n",
+    "dependencies.bytes: feature-rationale:"
+)]
+#[case::superfluous_rationale(
+    "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
+     \"Bytes.\"\nused-by = [\"src\"]\nfeature-rationale = \"None needed.\"\n",
+    "dependencies.bytes: feature-rationale:"
+)]
+#[case::two_tables_one_record(
+    "bytes = \"1.12.1\"\n[dev-dependencies]\nbytes = \
+     \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
+     \"Bytes.\"\nused-by = [\"src\"]\n",
+    "dev-dependencies.bytes: unrecorded:"
+)]
+fn record_violations_name_crate_and_rule(#[case] body: &str, #[case] expected: &str) {
+    let source = format!("[package]\nname = \"fixture\"\n[dependencies]\n{body}");
+    let found = diagnostics(&source);
+    assert!(
+        found.iter().any(|line| line.starts_with(expected)),
+        "expected a diagnostic starting {expected:?}: {found:?}"
+    );
+}
