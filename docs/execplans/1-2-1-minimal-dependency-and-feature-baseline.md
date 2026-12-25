@@ -5,11 +5,11 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT (expert review, 1.3.1 coordination, and the Q-INSTA and Q-YAML
-answers applied; awaiting user approval)
+Status: APPROVED (2026-12-25) — implementation in progress.
 
-Stacked on: branch `replace-serde-yaml-with-serde-saphyr`, the prerequisite
-pull request that replaces `serde_yaml` with `serde-saphyr` (D13).
+Stacked on: merged prerequisite `replace-serde-yaml-with-serde-saphyr` (#101);
+restacked onto `main` at `c2a53ce`. PR #55 (roadmap 1.3.1) merged first, so the
+"PR #55 merges first" branch of D16 applies.
 
 Branch: `1-2-1-minimal-dependency-and-feature-baseline`
 
@@ -309,9 +309,13 @@ Limits:
   branch was rebased onto it, without the earlier merge commit, to form a stack.
 - [x] (2026-12-11) Q-INSTA answered: the contract test gains one `insta`
   snapshot (D11); plan revised.
-- [ ] Plan approved by the user.
-- [ ] `EP-M0` Merge order with PR #55 determined; baseline gates recorded on
-  the unchanged base.
+- [x] (2026-12-25) Plan approved by the user.
+- [x] (2026-12-25) Merged `main` (`c2a53ce`) into the branch by rebasing the
+  plan commits onto it. Prerequisite #101 merged as `9cad743`; PR #55 merged
+  first as `ee6e4c2`, so `insta` 1.49.0 is already declared on `main` and the
+  "PR #55 merges first" branch of D16 applies. `adr-0009` exists and no
+  `adr-0008` does.
+- [ ] `EP-M0` Baseline gates recorded on the unchanged base.
 - [ ] `EP-M1` Manifest contract and in-manifest register.
 - [ ] `EP-M2` Licence, source, and ban gate.
 - [ ] `EP-M3` Caret-floor compatibility check.
@@ -320,6 +324,29 @@ Limits:
 
 ## Surprises & discoveries
 
+- Observation (2026-12-25, `EP-M0`): the prerequisite #101 merged as `9cad743`
+  and PR #55 (1.3.1) merged first as `ee6e4c2`. `main` at `c2a53ce` declares
+  `insta = { version = "1.49.0", default-features = false }` and has
+  `docs/adrs/adr-0009-resource-service-storage.md`, with no `adr-0008` file. The
+  "PR #55 merges first" branch of D16 applies: this task adds only
+  `semver = "1.0.28"`, writes the final `insta` record naming both tests, and
+  includes `insta` and `similar` in the licence review and `insta` in the
+  floors evidence (copying the 1.3.1 ledger's facts where available).
+- Observation (2026-12-25, `EP-M0`): `main` moved from `b658af5` to `c2a53ce`
+  while this plan awaited approval. New commits: `ee6e4c2` (1.3.1, adds the
+  service-injection specimen, `insta`, ADR 009, and its tests),
+  `9cad743` (#101, serde-saphyr), `c20ef27` (#110, removes the homepage key),
+  `80323c9` (#103, weekly toolchain updates), `5e00b6e` (#116, Concordat
+  enrolment), `16bfa63` (#117, prohibits cold builds and online Cargo installs
+  in tests), and `c2a53ce` (#119, scheduled-failure issue reports). `Cargo.toml`
+  now has 25 direct dependencies (6 runtime, 19 development including `insta`);
+  `Cargo.lock` resolves 236 non-root packages. The R4 contract owners are
+  unchanged in shape, so the planned updates still apply.
+- Observation (2026-12-25, `EP-M0`): the host no longer has `cargo-deny`
+  0.20.2; it has 0.22.1 in `~/.cargo/bin` and 0.22.0 in `~/.local/bin`. The pin
+  `tools/cargo-deny/VERSION` and the CI installer must agree with whatever
+  version the host runs, so this is recorded as an open deviation for
+  resolution in `EP-M2` rather than silently changing the plan.
 - Observation: the spike's dependency review exists but is frozen by design.
   Evidence: `docs/resource-policy-ownership-spike.md` "Dependency review",
   closing paragraph. Impact: this task writes a new, living record.
