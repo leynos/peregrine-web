@@ -2,7 +2,7 @@
 //!
 //! The manifests' `used-by` paths are checked against one opened root. The
 //! ambient open and its error diagnostic live in `record_diagnostics`; this
-//! module holds the root wrapper and the narrow helper that applies an
+//! module holds the root wrapper and the narrow helper that applies a fallible
 //! injected existence check, so the path rule can be tested without ambient
 //! filesystem access.
 
@@ -15,13 +15,18 @@ use super::RecordRef;
 use crate::report::Diagnostic;
 
 /// A narrow check for whether one `used-by` path exists under an opened root.
-type PathExists<'a> = &'a dyn Fn(&str) -> bool;
+///
+/// A metadata failure other than "not found" is returned as an error, so a
+/// path that cannot be traversed is not misreported as missing.
+type PathExists<'a> = &'a dyn Fn(&str) -> io::Result<bool>;
 
-/// Reports the `used-by` paths that the root check says do not exist.
+/// Reports the `used-by` paths the injected check says are missing or cannot
+/// be inspected.
 ///
 /// The ambient open and its error diagnostic live in `record_diagnostics`, so
 /// this helper only applies the injected check and never touches the ambient
-/// filesystem.
+/// filesystem. A check error keeps its underlying I/O message under a distinct
+/// detail rather than claiming the path does not exist.
 pub(super) fn used_by_diagnostics(
     record: RecordRef<'_>,
     paths: &[String],
@@ -29,8 +34,15 @@ pub(super) fn used_by_diagnostics(
 ) -> Vec<Diagnostic> {
     paths
         .iter()
-        .filter(|path| !exists(path))
-        .map(|path| record.diagnostic("used-by", format!("path `{path}` does not exist")))
+        .filter_map(|path| match exists(path) {
+            Ok(true) => None,
+            Ok(false) => {
+                Some(record.diagnostic("used-by", format!("path `{path}` does not exist")))
+            }
+            Err(error) => {
+                Some(record.diagnostic("used-by", format!("cannot inspect path `{path}`: {error}")))
+            }
+        })
         .collect()
 }
 
@@ -62,7 +74,7 @@ impl<'a> ManifestRoot<'a> {
         paths: &[String],
     ) -> Vec<Diagnostic> {
         match &self.dir {
-            Ok(dir) => used_by_diagnostics(record, paths, &|path| dir.exists(path)),
+            Ok(dir) => used_by_diagnostics(record, paths, &|path| dir.try_exists(path)),
             Err(error) => vec![record.diagnostic(
                 "used-by",
                 format!("cannot open manifest root `{}`: {error}", self.path),

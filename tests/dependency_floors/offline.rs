@@ -165,16 +165,21 @@ fn deeper_tree_offline_false_overrides_root_true() {
 }
 
 /// `CARGO_NET_OFFLINE` overrides the configuration files, as Cargo does.
+///
+/// Each case sets configuration that would give the opposite answer on its
+/// own, so the result isolates the environment override.
 #[rstest]
-#[case::env_false_overrides_tree_true("false", true)]
-#[case::env_true_overrides_root_false("true", false)]
+#[case::env_false_overrides_tree_true("false", Some("false"), Some("true"), true)]
+#[case::env_true_overrides_root_false("true", Some("false"), None, false)]
 fn environment_offline_overrides_configuration(
     #[case] env_value: &'static str,
+    #[case] root: Option<&'static str>,
+    #[case] tree: Option<&'static str>,
     #[case] should_succeed: bool,
 ) {
     let outcome = run_offline(RunOptions {
-        root_net_offline: Some("false"),
-        tree_net_offline: Some("true"),
+        root_net_offline: root,
+        tree_net_offline: tree,
         cargo_net_offline: Some(env_value),
         ..RunOptions::default()
     });

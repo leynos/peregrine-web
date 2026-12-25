@@ -369,6 +369,13 @@ Limits:
   `invalid_record_skips_content_checks` asserts the exact diagnostic set, and
   the report module has a detail-order permutation case (see
   `Artefacts and notes`).
+- [x] (2026-12-25) ExecPlan assessment repair: the injected `used-by` path
+  check is fallible and backed by `Dir::try_exists`, so a per-path metadata
+  error reports `cannot inspect path` with its I/O message instead of claiming
+  the path is missing; the `CARGO_NET_OFFLINE=true` case now overrides a
+  configuration that would otherwise allow resolution, isolating the
+  environment override; the 46-file tolerance overrun is recorded as D27 (see
+  `Artefacts and notes`).
 
 ## Surprises & discoveries
 
@@ -861,6 +868,20 @@ Limits:
   No `src/` file, runtime dependency, or unplanned functional scope was added,
   and all acceptance evidence is recorded. Recorded for reviewer visibility.
   Date/Author: 2026-12-25, implementation agent.
+- D27. Decision: make the injected `used-by` path check fallible
+  (`io::Result<bool>`), call `Dir::try_exists`, and report a check error as a
+  distinct `cannot inspect path` diagnostic that preserves the I/O message;
+  accept the 46-versus-40 changed non-ExecPlan file count as scope for review
+  and record it rather than reverting or splitting. Rationale: the ExecPlan
+  assessment found that `Dir::exists` maps a per-path metadata error to
+  `false`, losing the error and falsely claiming the path is missing; the
+  fallible check fixes that error path and
+  `used_by_reports_a_path_check_failure_with_its_error` covers it. The extra
+  files over D22 are the split floor test modules (`cases`, `kinds`, `offline`,
+  `worktree`), `tests/support/dependency_floors.rs`, and `records_paths.rs`,
+  all created to obey the 400-line file limit and Clippy's argument limit
+  during formal-review repairs; they are test-only, and the count is recorded
+  for reviewer visibility. Date/Author: 2026-12-25, implementation agent.
 - D26. Decision: query Cargo's effective `net.offline` from the scratch tree
   rather than the repository root, so a nearer configuration under `target/`
   (`target/dependency-floors/.cargo/config.toml` or
@@ -2079,6 +2100,31 @@ Negative controls (scratch edits, reverted):
   restore the placeholder default record -> invalid_record_skips_content_checks fails
 ```
 
+ExecPlan-assessment repair evidence (2026-12-25, on the 2a97620 candidate):
+
+```plaintext
+tests/dependency_baseline/records_paths.rs:
+  the injected path check is `&dyn Fn(&str) -> io::Result<bool>` and calls
+  `Dir::try_exists`; Ok(true) is accepted, Ok(false) reports
+  "path `<path>` does not exist", and Err reports
+  "cannot inspect path `<path>`: <error>" so an I/O failure keeps its message
+tests/dependency_baseline/records_cases.rs:
+  used_by_reports_only_paths_the_injected_check_says_are_missing and
+  used_by_reports_nothing_when_every_injected_check_passes use the fallible
+  check; used_by_reports_a_path_check_failure_with_its_error injects a
+  PermissionDenied error and asserts the distinct cannot-inspect diagnostic
+tests/dependency_floors/offline.rs:
+  environment_offline_overrides_configuration sets configuration opposed to the
+  environment value in each case (tree true for env false; root false for
+  env true), isolating the override
+Negative controls (scratch edits, reverted):
+  map Err to `path ... does not exist` -> used_by_reports_a_path_check_failure_with_its_error fails
+Focused on the candidate: dependency_baseline 62/62; dependency_floors 24/24
+Tolerance: 46 changed non-ExecPlan files against the 40 limit; D27 records
+  the disposition (the extra files are test-only modules from the review
+  repairs that obey the 400-line and argument limits)
+```
+
 ## Interfaces and dependencies
 
 New development dependencies: `semver = "1.0.28"` (`MIT OR Apache-2.0`),
@@ -2136,7 +2182,7 @@ No second manifest parser may be added.
 New Make targets: `deny`, `check-dependency-floors`. New files: `deny.toml`,
 `tools/cargo-deny/VERSION`, `scripts/check-dependency-floors.sh`,
 `.github/workflows/dependency-floors.yml`, `tests/dependency_baseline.rs`,
-`tests/dependency_baseline/{requirement,manifest,records,property}.rs`,
+`tests/dependency_baseline/{requirement,manifest,records,records_paths,property}.rs`,
 `tests/features/dependency_baseline.feature`, one snapshot file under
 `tests/dependency_baseline/snapshots/`, `tests/dependency_floors.rs` with its
 `cases`, `kinds`, `offline`, and `worktree` child modules under
@@ -2145,6 +2191,16 @@ New Make targets: `deny`, `check-dependency-floors`. New files: `deny.toml`,
 `docs/adrs/adr-0008-dependency-and-licence-baseline.md`.
 
 ## Revision note
+
+- 2026-12-25: ExecPlan-assessment repair. Made the injected `used-by` path
+  check fallible (`io::Result<bool>`) and backed it with `Dir::try_exists`, so
+  a per-path metadata error reports `cannot inspect path` with its I/O message
+  instead of claiming the path is missing; added
+  `used_by_reports_a_path_check_failure_with_its_error`. Made the
+  `CARGO_NET_OFFLINE=true` fixture case override a configuration that would
+  otherwise allow resolution so it isolates the environment override. Recorded
+  the 46-versus-40 changed non-ExecPlan file tolerance overrun as D27 and added
+  the repair evidence block and progress entry. No approved scope changed.
 
 - 2026-12-25: formal-review confirmation repair. Moved the floor script's
   offline query into the scratch tree after the copy and before resolution, so

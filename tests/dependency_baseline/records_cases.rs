@@ -138,7 +138,7 @@ fn used_by_reports_only_paths_the_injected_check_says_are_missing() {
         crate_name: "bytes",
     };
     let paths = vec!["src".to_owned(), "missing".to_owned()];
-    let exists = |path: &str| path == "src";
+    let exists = |path: &str| Ok(path == "src");
     let found: Vec<String> = used_by_diagnostics(record, &paths, &exists)
         .iter()
         .map(ToString::to_string)
@@ -150,6 +150,37 @@ fn used_by_reports_only_paths_the_injected_check_says_are_missing() {
     );
 }
 
+/// A path check that fails keeps the I/O error instead of claiming the path
+/// is missing.
+#[test]
+fn used_by_reports_a_path_check_failure_with_its_error() {
+    let record = RecordRef {
+        table: DependencyTable::Dependencies,
+        crate_name: "bytes",
+    };
+    let paths = vec!["src".to_owned(), "unreadable".to_owned()];
+    let exists = |path: &str| match path {
+        "src" => Ok(true),
+        _ => Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "permission denied",
+        )),
+    };
+    let found: Vec<String> = used_by_diagnostics(record, &paths, &exists)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        found,
+        vec!["dependencies.bytes: used-by: cannot inspect path `unreadable`: permission denied"],
+        "an I/O failure must name the path and preserve the error"
+    );
+    assert!(
+        !found.iter().any(|line| line.contains("does not exist")),
+        "an I/O failure must not claim the path is missing: {found:?}"
+    );
+}
+
 /// Every path passing the injected check produces no diagnostic.
 #[test]
 fn used_by_reports_nothing_when_every_injected_check_passes() {
@@ -158,7 +189,7 @@ fn used_by_reports_nothing_when_every_injected_check_passes() {
         crate_name: "insta",
     };
     let paths = vec!["tests".to_owned(), "src".to_owned()];
-    let exists = |_path: &str| true;
+    let exists = |_path: &str| Ok(true);
     let found = used_by_diagnostics(record, &paths, &exists);
     assert!(
         found.is_empty(),
