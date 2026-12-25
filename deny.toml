@@ -1,0 +1,46 @@
+# Dependency licence, source, and ban policy for `make deny`.
+#
+# Advisories stay with `make audit` (`cargo audit`): `deny.toml` never enables
+# the advisories check, so a newly published advisory cannot block a grouped
+# Dependabot pull request.
+#
+# The licence allow-list is a pre-approved permissive set. Widening it is a
+# reviewed change: amend this file on `main`, then rebase the blocked pull
+# request. The dated record of what is actually present is
+# `docs/dependency-baseline.md`.
+
+[graph]
+all-features = true
+
+[licenses]
+version = 2
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "Unicode-3.0",
+  "Unicode-DFS-2016",
+  "Zlib",
+]
+# Development dependencies are reviewed too: they enter the build and test
+# graph even though they do not ship.
+include-dev = true
+confidence-threshold = 0.93
+unused-allowed-license = "allow"
+
+[bans]
+# Duplicate versions are a warning so a routine transitive update does not
+# block; wildcard requirements are denied by policy.
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

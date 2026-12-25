@@ -29,6 +29,7 @@ fn every_make_cargo_route_uses_the_selected_executable() {
         ("fmt", &["fmt"][..]),
         ("clean", &["clean"][..]),
         ("rust-audit", &["metadata", "audit"][..]),
+        ("deny", &["fetch", "deny"][..]),
     ] {
         let commands =
             dry_run(&probe, target, true, false).expect("inspect Make's selected command");

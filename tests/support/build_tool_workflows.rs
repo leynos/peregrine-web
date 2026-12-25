@@ -130,7 +130,8 @@ fn make_goal_runs_suite(goal: &str) -> Read<bool> {
         | "lint"
         | "spelling"
         | "audit"
-        | "rust-audit" => Ok(false),
+        | "rust-audit"
+        | "deny" => Ok(false),
         _ => Err(format!("unresolved Make goal in workflow: {goal}").into()),
     }
 }
@@ -167,6 +168,11 @@ fn cargo_line_reaches_suite(command: &WorkflowCommand<'_>) -> Read<bool> {
         .ok_or("Cargo command has no arguments")?;
     if cargo_arguments_reach_suite(arguments) {
         return Ok(true);
+    }
+    // `cargo binstall` only installs a tool; a version substituted from the
+    // pin file cannot make it run a suite.
+    if arguments.first() == Some(&"binstall") {
+        return Ok(false);
     }
     if arguments.iter().any(|argument| argument.contains('$')) {
         return Err(format!("unresolved Cargo command in workflow: {}", command.source).into());

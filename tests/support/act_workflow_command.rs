@@ -75,7 +75,8 @@ fn run_make_step(step: WorkflowStepCase<'_>) -> Read<(std::process::Output, Vec<
             "\"${CARGO_PROFILE_DEV_CODEGEN_BACKEND+x}\" \"${CARGO_PROFILE_DEV_CODEGEN_BACKEND-}\" ",
             "\"$token\" \"${DYLINT_DRIVER_PATH+x}\" \"${DYLINT_DRIVER_PATH-}\" ",
             "\"$#\" \"$@\" '__END__' >> \"$STEP_LOG\"\n",
-            "case \"$*\" in 'check-fmt'|'spelling'|'audit'|'lint'|'test'|'install-build-tools') ",
+            "case \"$*\" in \
+             'check-fmt'|'spelling'|'audit'|'deny'|'lint'|'test'|'install-build-tools') ",
             ";; *) exit 97;; esac\n",
             "[ \"${FAIL_MAKE_TARGET:-}\" != \"$1\" ]\n",
         ),
@@ -166,6 +167,7 @@ fn committed_workflow_make_scripts_execute_exact_targets_and_fail_closed() {
         ("Format", "check-fmt"),
         ("Check spelling", "spelling"),
         ("Audit dependencies", "audit"),
+        ("Check dependency licences and sources", "deny"),
         ("Lint", "lint"),
         ("Test under Act", "test"),
     ] {

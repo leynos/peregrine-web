@@ -105,6 +105,7 @@ fn make_route_model_classifies_supported_suites_and_rejects_unknown_goals() {
         "spelling",
         "audit",
         "rust-audit",
+        "deny",
     ] {
         let source = format!(
             "jobs:\n  setup:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make {goal}\n"

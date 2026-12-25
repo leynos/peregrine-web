@@ -62,6 +62,52 @@ fn mold_pin_covers_only_the_supported_native_archive() {
     );
 }
 
+/// The cargo-deny pin is one `SemVer` line and the Makefile reads that same file.
+#[test]
+fn cargo_deny_pin_is_one_version_the_makefile_reads() {
+    let root = Dir::open_ambient_dir(
+        Utf8Path::new(env!("CARGO_MANIFEST_DIR")),
+        ambient_authority(),
+    )
+    .expect("open the repository root through a capability");
+    let pin = root
+        .read_to_string("tools/cargo-deny/VERSION")
+        .expect("read the cargo-deny version pin");
+    let lines: Vec<_> = pin.lines().collect();
+    assert_eq!(
+        lines.len(),
+        1,
+        "the cargo-deny pin must hold exactly one line: {lines:?}"
+    );
+    let version = lines.first().copied().unwrap_or_default().trim();
+    let parts: Vec<_> = version.split('.').collect();
+    assert!(
+        parts.len() == 3
+            && parts
+                .iter()
+                .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())),
+        "the cargo-deny pin must be a three-part numeric version: {version:?}"
+    );
+    let makefile = root
+        .read_to_string("Makefile")
+        .expect("read the repository Makefile");
+    assert!(
+        makefile.contains("CARGO_DENY_VERSION := $(shell cat tools/cargo-deny/VERSION)"),
+        "the Makefile must derive CARGO_DENY_VERSION from tools/cargo-deny/VERSION"
+    );
+    assert!(
+        makefile.contains("cargo-deny $(CARGO_DENY_VERSION)"),
+        "the Makefile preflight must compare against CARGO_DENY_VERSION"
+    );
+    let ci = root
+        .read_to_string(".github/workflows/ci.yml")
+        .expect("read the hosted CI workflow");
+    assert!(
+        ci.contains("cargo-deny@$(cat tools/cargo-deny/VERSION)"),
+        "the hosted installer must read the same cargo-deny pin"
+    );
+}
+
 /// Assert that Cargo's `config get` output selects the *expected* backend.
 fn assert_selected_backend(output: &std::process::Output, expected: &str, label: &str) {
     assert!(

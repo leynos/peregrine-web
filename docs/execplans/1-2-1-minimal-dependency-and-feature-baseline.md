@@ -321,7 +321,11 @@ Limits:
   `dependency_baseline` tests pass, the property was seeded-fault checked, and
   the single-dependency admission controls fail and pass as required (see
   `Artefacts and notes`).
-- [ ] `EP-M2` Licence, source, and ban gate.
+- [x] (2026-12-25) `EP-M2` Licence, source, and ban gate: `deny.toml`, the
+  `tools/cargo-deny/VERSION` pin, the `make deny` target, the two hosted CI
+  steps, and the six R4 contract owners updated; `make deny` reports
+  `bans ok, licenses ok, sources ok` and both `INV-LICENCE` negative controls
+  fail as required (see `Artefacts and notes`).
 - [ ] `EP-M3` Caret-floor compatibility check.
 - [ ] `EP-M4` Development-dependency feature narrowing.
 - [ ] `EP-M5` Documentation closure and roadmap update.
@@ -346,6 +350,29 @@ Limits:
   25 direct dependencies (6 runtime, 19 development including `insta`);
   `Cargo.lock` resolves 236 non-root packages. The R4 contract owners are
   unchanged in shape, so the planned updates still apply.
+- Observation (2026-12-25, `EP-M2`): D17's literal
+  `PATH="$(USER_BIN_PATH):$(PATH)"` would put `~/.cargo/bin` first on the
+  development host and so select the unpinned 0.22.1; the shipped `make deny`
+  instead relies on the Makefile's top-level
+  `export PATH := $(BUILD_TOOLS_PREFIX)/bin:$(PATH)`, which puts `~/.local/bin`
+  first (the pinned 0.20.2 on this host) and falls through to `~/.cargo/bin` on
+  CI after `cargo binstall`. Impact: one version source, no host-specific path
+  override, and the version preflight rejects any other copy. Recorded as D19.
+- Observation (2026-12-25, `EP-M2`): `cargo_line_reaches_suite` in
+  `tests/support/build_tool_workflows.rs` failed closed on the CI installer
+  because its argument list contains `$(cat tools/cargo-deny/VERSION)`. A
+  `cargo binstall` invocation only installs a tool and never runs a suite, so
+  the classifier now returns false for `binstall` before the unresolved-dollar
+  check. Impact: none for test execution; the installer stays provisioned and
+  pinned.
+- Observation (2026-12-25, `EP-M2`):
+  `cargo deny --offline --locked check licenses bans sources` with `deny.toml`
+  emits a non-fatal `warning[no-license-field]` for `mockable = 3.0.0` (it has a
+  `LICENSE` file but no `license` field in its manifest) and reports 241
+  licence notes over 237 resolved packages. Exit 0 with
+  `bans ok, licenses ok, sources ok`. Impact: the mockable detection confidence
+  must be recorded in the dated licence review (`EP-M5`), as D4 already
+  requires.
 - Observation (2026-12-25, `EP-M1`): the real manifest has 25 direct
   declarations (6 runtime, 19 development including `insta` and `semver`), not
   26 as the draft's `EP-M1` text said. The first red run listed 25 unrecorded
@@ -705,6 +732,15 @@ Limits:
   rather than googletest matchers, because the diagnostics are one-line strings
   compared directly and the fixture returns `Result`. Date/Author: 2026-12-25,
   implementation agent.
+
+- D19. Decision: implement D17's PATH requirement by relying on the Makefile's
+  existing top-level `export PATH := $(BUILD_TOOLS_PREFIX)/bin:$(PATH)` (default
+  `BUILD_TOOLS_PREFIX = $(HOME)/.local`), not by prefixing `USER_BIN_PATH`,
+  whose first entry is `$(HOME)/.cargo/bin` and would select the unpinned
+  0.22.1 on this host. `CARGO_DENY_VERSION` reads `tools/cargo-deny/VERSION`
+  directly. Rationale: keeps one pin source and one PATH precedence rule across
+  `lint-whitaker`-style user installs and CI's `cargo binstall`. Date/Author:
+  2026-12-25, implementation agent.
 
 No question is open. Closed questions:
 

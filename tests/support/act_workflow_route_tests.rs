@@ -237,6 +237,34 @@ fn route_rejects_broken_step_dependencies() {
         .swap(setup_uv, spelling);
     rejects_changed_route(&original, &spelling_first, "spelling before uv setup");
 
+    let mut deny_before_install = original.clone();
+    let deny_check = position(&original, "Check dependency licences and sources");
+    let deny_installer = position(&original, "Install cargo-deny");
+    route_steps_mut(&mut deny_before_install)
+        .expect("the committed steps must be a sequence")
+        .swap(deny_check, deny_installer);
+    rejects_changed_route(
+        &original,
+        &deny_before_install,
+        "dependency checks before the installer",
+    );
+
+    let mut missing_deny_check = original.clone();
+    route_steps_mut(&mut missing_deny_check)
+        .expect("the committed steps must be a sequence")
+        .remove(deny_check);
+    rejects_changed_route(&original, &missing_deny_check, "missing dependency check");
+
+    let mut missing_deny_installer = original.clone();
+    route_steps_mut(&mut missing_deny_installer)
+        .expect("the committed steps must be a sequence")
+        .remove(deny_installer);
+    rejects_changed_route(
+        &original,
+        &missing_deny_installer,
+        "missing cargo-deny installer",
+    );
+
     let mut lint_twice = original.clone();
     let lint = position(&original, "Lint");
     let installer = position(&original, "Install the YAML lint tools");

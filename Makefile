@@ -9,7 +9,7 @@ MDTABLEFIX_RULES = --wrap --renumber --breaks --ellipsis --fences
 
 .PHONY: help all clean test prepare-nested-builds prepare-ownership-contract prepare-resource-policy-example prepare-service-injection-contract prepare-service-injection-example act-validation act-contract-smoke whitaker-driver-integration build release package coverage \
   lint lint-clippy lint-whitaker fmt check-fmt markdownlint spelling nixie \
-  audit rust-audit install-build-tools check-build-tools check-nextest-version check-build-target-flags check-coverage-tools
+  audit rust-audit deny install-build-tools check-build-tools check-nextest-version check-build-target-flags check-coverage-tools
 
 SHELL := bash
 
@@ -73,6 +73,11 @@ TYPOS_CONFIG_BUILDER = uv tool run --python 3.14 --from \
 	"git+https://github.com/leynos/typos-config-builder.git@v0.1.3" \
 	typos-config-builder
 WHITAKER ?= $(or $(shell command -v whitaker 2>/dev/null),$(wildcard $(USER_WHITAKER)),whitaker)
+# One version source for cargo-deny: the hosted installer reads this file, and
+# the preflight below rejects any other version. `$(BUILD_TOOLS_PREFIX)/bin` is
+# exported ahead of the inherited PATH at the top of this Makefile, so a copy
+# installed there from that recipe wins over another cargo-bin copy.
+CARGO_DENY_VERSION := $(shell cat tools/cargo-deny/VERSION)
 
 build: target/debug/$(TARGET) ## Build debug binary
 release: ## Build the production release artefact with LLVM and the platform linker
@@ -236,6 +241,12 @@ spelling: ## Enforce en-GB-oxendict spelling in Markdown prose
 
 nixie: ## Validate Mermaid diagrams
 	$(NIXIE) --no-sandbox
+
+deny: ## Check dependency licences, sources, and bans (fetches all platforms first)
+	$(CARGO) fetch --locked
+	@$(CARGO) deny --version | grep -qx "cargo-deny $(CARGO_DENY_VERSION)" || \
+		{ echo "build-tools: cargo-deny $(CARGO_DENY_VERSION) is required" >&2; exit 1; }
+	$(CARGO) deny --offline --locked check licenses bans sources
 
 audit: rust-audit ## Audit dependencies for known vulnerabilities
 
