@@ -326,7 +326,11 @@ Limits:
   steps, and the six R4 contract owners updated; `make deny` reports
   `bans ok, licenses ok, sources ok` and both `INV-LICENCE` negative controls
   fail as required (see `Artefacts and notes`).
-- [ ] `EP-M3` Caret-floor compatibility check.
+- [x] (2026-12-25) `EP-M3` Caret-floor compatibility check:
+  `scripts/check-dependency-floors.sh`, `make check-dependency-floors`, and
+  `.github/workflows/dependency-floors.yml` added; the target passes with every
+  direct dependency at its floor and both `INV-FLOOR` negative controls fail as
+  required (see `Artefacts and notes`).
 - [ ] `EP-M4` Development-dependency feature narrowing.
 - [ ] `EP-M5` Documentation closure and roadmap update.
 
@@ -350,6 +354,25 @@ Limits:
   25 direct dependencies (6 runtime, 19 development including `insta`);
   `Cargo.lock` resolves 236 non-root packages. The R4 contract owners are
   unchanged in shape, so the planned updates still apply.
+- Observation (2026-12-25, `EP-M3`):
+  `cargo generate-lockfile -Zdirect-minimal-versions` does not silently lift a
+  direct requirement whose floor is blocked by another package's requirement;
+  it fails selection with both the forcing package and the competing
+  requirement range (for example, `serde_json v1.0.154` requires
+  `serde ^1.0.220` against a lowered `serde = "^1.0.100"`). Impact: the script
+  treats a non-zero resolution as an unreachable floor, naming the forcing
+  package in Cargo's own conflict text, and still prints `cargo tree -i` when
+  metadata reveals a direct version above its floor.
+- Observation (2026-12-25, `EP-M3`): every current direct floor resolves and
+  type-checks at the floor: `camino` 1.2.0, `proptest` 1.9.0, `rstest` 0.27.0,
+  `serde` 1.0.228, `serde_json` 1.0.154, `toml` 1.1.3+spec-1.1.0 (build
+  metadata only), and all others at the declared minimum; no development floor
+  needed raising, so the tolerance on floor raises is unspent. The
+  minimal-resolution lockfile has 227 packages against 237 in the committed
+  `Cargo.lock`.
+- Observation (2026-12-25, `EP-M3`): `cargo tree -i <crate>@<version>` in the
+  floor tree is run without `--offline`, matching the resolving step; the
+  output was inspected once per failing crate and all forcing edges are shown.
 - Observation (2026-12-25, `EP-M2`): D17's literal
   `PATH="$(USER_BIN_PATH):$(PATH)"` would put `~/.cargo/bin` first on the
   development host and so select the unpinned 0.22.1; the shipped `make deny`
@@ -741,6 +764,15 @@ Limits:
   directly. Rationale: keeps one pin source and one PATH precedence rule across
   `lint-whitaker`-style user installs and CI's `cargo binstall`. Date/Author:
   2026-12-25, implementation agent.
+
+- D20. Decision: split the `dependency-floors` workflow shape assertions into
+  `tests/build_tool_workflows/floors.rs` (a `#[path]` child module of
+  `tests/build_tool_workflows.rs`) to keep both files under the 400-line limit,
+  and add a `committed_workflow(name)` helper to
+  `tests/support/build_tool_workflows.rs`. The shape assertions read the
+  workflow through the shared strict YAML parser and compare the setup and
+  linker steps with `ci.yml`'s own step bodies. Date/Author: 2026-12-25,
+  implementation agent.
 
 No question is open. Closed questions:
 

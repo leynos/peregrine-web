@@ -9,7 +9,7 @@ MDTABLEFIX_RULES = --wrap --renumber --breaks --ellipsis --fences
 
 .PHONY: help all clean test prepare-nested-builds prepare-ownership-contract prepare-resource-policy-example prepare-service-injection-contract prepare-service-injection-example act-validation act-contract-smoke whitaker-driver-integration build release package coverage \
   lint lint-clippy lint-whitaker fmt check-fmt markdownlint spelling nixie \
-  audit rust-audit deny install-build-tools check-build-tools check-nextest-version check-build-target-flags check-coverage-tools
+  audit rust-audit deny check-dependency-floors install-build-tools check-build-tools check-nextest-version check-build-target-flags check-coverage-tools
 
 SHELL := bash
 
@@ -247,6 +247,9 @@ deny: ## Check dependency licences, sources, and bans (fetches all platforms fir
 	@$(CARGO) deny --version | grep -qx "cargo-deny $(CARGO_DENY_VERSION)" || \
 		{ echo "build-tools: cargo-deny $(CARGO_DENY_VERSION) is required" >&2; exit 1; }
 	$(CARGO) deny --offline --locked check licenses bans sources
+
+check-dependency-floors: check-build-tools check-build-target-flags ## Check direct caret floors resolve and type-check
+	@scripts/check-dependency-floors.sh
 
 audit: rust-audit ## Audit dependencies for known vulnerabilities
 

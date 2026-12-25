@@ -8,6 +8,10 @@ mod workflow_yaml;
 
 use support::{workflow, workflow_violations, workflows};
 
+/// Shape assertions for the dependency-floor workflow's triggers and steps.
+#[path = "build_tool_workflows/floors.rs"]
+mod floors;
+
 #[test]
 fn every_reachable_suite_is_provisioned() {
     let documents = workflows().expect("discover and parse committed workflows");
@@ -106,6 +110,7 @@ fn make_route_model_classifies_supported_suites_and_rejects_unknown_goals() {
         "audit",
         "rust-audit",
         "deny",
+        "check-dependency-floors",
     ] {
         let source = format!(
             "jobs:\n  setup:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make {goal}\n"

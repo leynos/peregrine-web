@@ -131,7 +131,8 @@ fn make_goal_runs_suite(goal: &str) -> Read<bool> {
         | "spelling"
         | "audit"
         | "rust-audit"
-        | "deny" => Ok(false),
+        | "deny"
+        | "check-dependency-floors" => Ok(false),
         _ => Err(format!("unresolved Make goal in workflow: {goal}").into()),
     }
 }
@@ -339,6 +340,16 @@ fn reusable_job_violation(location: &str, job: &Value, reusable: &str) -> (bool,
         (!mutation_setup_is_safe(job))
             .then(|| format!("{location}: mutation setup lacks ordered install")),
     )
+}
+
+/// Reads one committed workflow document by its file name.
+pub(super) fn committed_workflow(name: &str) -> Read<Value> {
+    let root = Dir::open_ambient_dir(
+        Utf8Path::new(env!("CARGO_MANIFEST_DIR")),
+        ambient_authority(),
+    )?;
+    let source = root.read_to_string(format!(".github/workflows/{name}"))?;
+    Ok(workflow(&source)?)
 }
 
 /// Report every unprovisioned or unplaceable suite across all workflow jobs.
