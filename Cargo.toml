@@ -27,7 +27,7 @@ hyper-util = { version = "0.1.21", features = ["tokio"] }
 insta = { version = "1.49.0", default-features = false }
 mockable = { version = "3.0.0", default-features = false }
 pretty_assertions = "1.4.1"
-proptest = "1.9.0"
+proptest = { version = "1.9.0", default-features = false, features = ["std"] }
 rstest = { version = "0.27.0", default-features = false }
 rstest-bdd = "0.6.0"
 rstest-bdd-macros = "0.6.0"
@@ -103,6 +103,7 @@ used-by = ["tests/resource_policy_identity.rs", "tests/resource_policy_registrat
 [package.metadata.dependency-baseline.dev-dependencies.proptest]
 purpose = "Property tests for body adapters and dependency-baseline requirements."
 used-by = ["tests/body_adapter_property.rs", "tests/service_injection_equivalence.rs", "tests/dependency_baseline/property.rs"]
+feature-rationale = "std carries the regex and OS random strategies; the fork, timeout, and bit-set defaults are unused"
 
 [package.metadata.dependency-baseline.dev-dependencies.rstest]
 purpose = "Fixtures and parameterized tables across the behavioural suites."
