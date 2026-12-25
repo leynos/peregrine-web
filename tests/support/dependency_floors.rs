@@ -1,0 +1,253 @@
+//! Fixture repository and stub Cargo for the dependency-floor script tests.
+//!
+//! The fixture copies the real `scripts/check-dependency-floors.sh` into a
+//! private repository with stub `cargo` and `git` executables. The stubs let a
+//! test choose the resolved metadata without touching the network or a real
+//! build, and record every Cargo invocation so the test can assert which stages
+//! ran.
+
+use std::{
+    error::Error,
+    io,
+    process::{Command, Output},
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
+use camino::{Utf8Path, Utf8PathBuf};
+use cap_std::{
+    ambient_authority,
+    fs::{Permissions, PermissionsExt},
+    fs_utf8::Dir,
+};
+use serde_json::{Value, json};
+
+type Read<T> = Result<T, Box<dyn Error>>;
+static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
+
+/// Stub Cargo answering each subcommand from the fixture metadata and trace.
+const FAKE_CARGO: &str = concat!(
+    "#!/bin/sh\n",
+    "printf 'cargo:%s\\n' \"$*\" >> \"$FLOORS_TRACE\"\n",
+    "case \"$1\" in\n",
+    "  -Zunstable-options) printf '%s\\n' '[\"-Zthreads=8\"]' ;;\n",
+    "  generate-lockfile) exit 0 ;;\n",
+    "  metadata) cat \"$FLOORS_METADATA\" ;;\n",
+    "  tree) printf 'fixture v0.1.0\\n' ;;\n",
+    "  check) exit 0 ;;\n",
+    "  *) exit 1 ;;\n",
+    "esac\n",
+);
+
+/// Stub Git reporting the fixture manifest as the only tracked file.
+const FAKE_GIT: &str = concat!(
+    "#!/bin/sh\n",
+    "case \"$1\" in\n",
+    "  ls-files) printf 'Cargo.toml\\0' ;;\n",
+    "  *) exit 1 ;;\n",
+    "esac\n",
+);
+
+/// How one direct dependency resolves in the fixture metadata.
+#[derive(Clone, Copy)]
+pub(super) enum Resolution {
+    /// Resolved to a registry package at this version.
+    Resolved(&'static str),
+    /// Absent from the resolved graph; only valid for an optional dependency.
+    Absent,
+}
+
+/// One direct dependency the fixture manifest declares.
+#[derive(Clone, Copy)]
+pub(super) struct DirectDependency {
+    /// Crate name as written in the manifest.
+    name: &'static str,
+    /// Requirement string the fixture metadata reports.
+    requirement: &'static str,
+    /// Whether the dependency is optional.
+    optional: bool,
+    /// Resolution chosen by the stub metadata.
+    resolution: Resolution,
+}
+
+impl DirectDependency {
+    /// Builds a normal dependency with a resolution.
+    pub(super) const fn new(
+        name: &'static str,
+        requirement: &'static str,
+        resolution: Resolution,
+    ) -> Self {
+        Self::with_optional(name, requirement, false, resolution)
+    }
+
+    /// Builds an optional dependency with a resolution.
+    pub(super) const fn optional(
+        name: &'static str,
+        requirement: &'static str,
+        resolution: Resolution,
+    ) -> Self {
+        Self::with_optional(name, requirement, true, resolution)
+    }
+
+    /// Builds a dependency choosing whether it is optional.
+    const fn with_optional(
+        name: &'static str,
+        requirement: &'static str,
+        optional: bool,
+        resolution: Resolution,
+    ) -> Self {
+        Self {
+            name,
+            requirement,
+            optional,
+            resolution,
+        }
+    }
+
+    /// Returns the resolved package id and version, when resolved.
+    fn package(self) -> Option<(String, &'static str)> {
+        match self.resolution {
+            Resolution::Resolved(version) => {
+                Some((format!("registry#{}@{version}", self.name), version))
+            }
+            Resolution::Absent => None,
+        }
+    }
+}
+
+/// Renders fixture Cargo metadata for the given direct dependencies.
+fn metadata(dependencies: &[DirectDependency]) -> Value {
+    let root_entries: Vec<Value> = dependencies
+        .iter()
+        .map(|dep| {
+            json!({
+                "name": dep.name,
+                "req": dep.requirement,
+                "kind": null,
+                "optional": dep.optional,
+            })
+        })
+        .collect();
+    let mut packages = vec![json!({
+        "id": "root",
+        "name": "fixture",
+        "version": "0.1.0",
+        "dependencies": root_entries,
+    })];
+    let mut node_deps = Vec::new();
+    for dep in dependencies {
+        let Some((package_id, version)) = dep.package() else {
+            continue;
+        };
+        packages.push(json!({
+            "id": package_id,
+            "name": dep.name,
+            "version": version,
+        }));
+        node_deps.push(json!({
+            "name": dep.name.replace('-', "_"),
+            "pkg": package_id,
+            "dep_kinds": [{"kind": null, "target": null}],
+        }));
+    }
+    json!({
+        "packages": packages,
+        "workspace_members": ["root"],
+        "resolve": {"nodes": [{"id": "root", "deps": node_deps}]},
+    })
+}
+
+/// Owns a private fixture repository, stubs, and metadata file.
+pub(super) struct FloorsFixture {
+    /// Parent scratch directory removed on drop.
+    parent: Dir,
+    /// Name of the scratch directory under the parent.
+    name: String,
+    /// Absolute path of the scratch directory.
+    scratch_path: Utf8PathBuf,
+    /// Absolute path of the fixture repository root.
+    repo_path: Utf8PathBuf,
+    /// Directory holding the stub executables.
+    bin_path: Utf8PathBuf,
+    /// File holding the fixture Cargo metadata JSON.
+    metadata_path: Utf8PathBuf,
+    /// File recording every stub Cargo invocation.
+    trace_path: Utf8PathBuf,
+}
+
+impl FloorsFixture {
+    /// Creates the fixture repository and its stub executables.
+    pub(super) fn new() -> Read<Self> {
+        let parent_path = Utf8PathBuf::from_path_buf(std::env::temp_dir())
+            .map_err(|path| io::Error::other(format!("non-UTF-8 temp path: {}", path.display())))?;
+        let parent = Dir::open_ambient_dir(&parent_path, ambient_authority())?;
+        let name = format!(
+            "peregrine-dependency-floors-{}-{}",
+            std::process::id(),
+            NEXT_ID.fetch_add(1, Ordering::Relaxed)
+        );
+        parent.create_dir(&name)?;
+        let scratch = parent.open_dir(&name)?;
+        scratch.create_dir("repo")?;
+        scratch.create_dir("repo/scripts")?;
+        scratch.create_dir("bin")?;
+        let repo = scratch.open_dir("repo")?;
+        repo.write("Cargo.toml", "[package]\nname = \"fixture\"\n")?;
+        let root = Dir::open_ambient_dir(
+            Utf8Path::new(env!("CARGO_MANIFEST_DIR")),
+            ambient_authority(),
+        )?;
+        let script = root.read_to_string("scripts/check-dependency-floors.sh")?;
+        repo.write("scripts/check-dependency-floors.sh", script)?;
+
+        let bin = scratch.open_dir("bin")?;
+        bin.write("cargo", FAKE_CARGO)?;
+        bin.write("git", FAKE_GIT)?;
+        for executable in ["cargo", "git"] {
+            bin.set_permissions(executable, Permissions::from_mode(0o700))?;
+        }
+
+        let scratch_path = parent_path.join(&name);
+        Ok(Self {
+            parent,
+            name,
+            repo_path: scratch_path.join("repo"),
+            bin_path: scratch_path.join("bin"),
+            metadata_path: scratch_path.join("metadata.json"),
+            trace_path: scratch_path.join("trace"),
+            scratch_path,
+        })
+    }
+
+    /// Writes metadata for these dependencies and runs the floor script.
+    ///
+    /// The child gets a cleared environment with only the variables the
+    /// script and stubs need, so an inherited `BASH_ENV` or Git configuration
+    /// cannot put another `git` ahead of the stub.
+    pub(super) fn run(&self, dependencies: &[DirectDependency]) -> Read<Output> {
+        let source = serde_json::to_string(&metadata(dependencies))?;
+        let scratch = self.parent.open_dir(&self.name)?;
+        scratch.write("metadata.json", source)?;
+        scratch.write("trace", "")?;
+        let mut command = Command::new("bash");
+        command
+            .env_clear()
+            .arg(self.repo_path.join("scripts/check-dependency-floors.sh"))
+            .env("CARGO", self.bin_path.join("cargo"))
+            .env("PATH", format!("{}:/usr/bin:/bin", self.bin_path))
+            .env("HOME", &self.scratch_path)
+            .env("FLOORS_METADATA", self.metadata_path.as_str())
+            .env("FLOORS_TRACE", self.trace_path.as_str());
+        let output = command.output()?;
+        Ok(output)
+    }
+
+    /// Returns the recorded stub Cargo invocations, one per line.
+    pub(super) fn trace(&self) -> Read<String> {
+        let scratch = self.parent.open_dir(&self.name)?;
+        Ok(scratch.read_to_string("trace")?)
+    }
+}
+
+impl Drop for FloorsFixture {
+    fn drop(&mut self) { drop(self.parent.remove_dir_all(&self.name)); }
+}

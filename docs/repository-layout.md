@@ -76,6 +76,7 @@ compact and omits build output such as `target/`.
 │   ├── snapshots/
 │   │   └── service_injection__service_injection_outcomes.snap
 │   ├── support/
+│   │   ├── dependency_floors.rs
 │   │   ├── service_injection/
 │   │   │   ├── cases.rs
 │   │   │   ├── fixtures.rs
@@ -95,6 +96,7 @@ compact and omits build output such as `target/`.
 │   ├── body_adapter_property.rs
 │   ├── body_adapter_spike.rs
 │   ├── dependency_baseline.rs
+│   ├── dependency_floors.rs
 │   ├── network_body_spike.rs
 │   ├── ownership_contract.rs
 │   ├── resource_policy_cancellation.rs
@@ -219,6 +221,10 @@ compact and omits build output such as `target/`.
   property, sorted report, snapshot, and BDD bindings for the dependency
   baseline. They belong to that binary and are not shared support; see the
   developers' guide's reuse policy.
+- `tests/dependency_floors.rs` and `tests/support/dependency_floors.rs`: Drive
+  `scripts/check-dependency-floors.sh` against a stub Cargo and fixture
+  metadata, covering the floor comparison and its diagnostics without a network
+  fetch.
 - `tests/stub.rs`: Keeps the generated test directory valid until real tests
   replace it.
 - `tools/mold/`: Pins the supported `mold` release and archive checksums.

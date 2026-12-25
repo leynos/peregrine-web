@@ -343,6 +343,10 @@ Limits:
   developers' guide, repository layout, contents index, users' guide,
   `AGENTS.md`, and roadmap written; documentation gates and the five repository
   gates pass (see `Artefacts and notes`).
+- [x] (2026-12-25) PR review repairs: CodeScene findings on the milestone head
+  cleared in `3892f4b`; `tests/dependency_floors.rs` and
+  `tests/support/dependency_floors.rs` added to cover the floor script, and the
+  unused crate-name strategy removed from the `L-CLASSIFY` property.
 
 ## Surprises & discoveries
 
@@ -1173,9 +1177,8 @@ context.
 - `L-CLASSIFY`: the requirement classifier's verdict depends only on the
   requirement's shape (operator, number of comparators, which of minor and
   patch are present, pre-release presence, wildcard positions), not on the
-  numeric values or the crate name. With `INV-CARET` checked on the real
-  manifest, this lemma is what lets a finite table of shapes stand for all
-  requirements.
+  numeric values. With `INV-CARET` checked on the real manifest, this lemma is
+  what lets a finite table of shapes stand for all requirements.
 - `L-EXTRACT`: extraction maps every accepted declaration form to exactly the
   fields above and every rejected form to a typed error naming the crate and
   the rule. `INV-CARET`, `INV-FORM`, `INV-REGISTER`, and `INV-NO-FEATURES` on
@@ -1229,8 +1232,7 @@ context.
   is the classifier's own verdict on a canonical representative, not a
   re-encoding of the rules.
 - Domain: every shape from the table above, with each numeric component
-  replaced by values drawn from `0..=10_000` and crate names drawn from
-  `[a-z][a-z0-9_-]{0,15}`; 256 cases.
+  replaced by values drawn from `0..=10_000`; 256 cases.
 - Property: the verdict for the generated requirement equals the verdict for
   the same shape with numbers `1.2.3`.
 - Artefact: `tests/dependency_baseline/property.rs`.
@@ -1298,14 +1300,20 @@ The combined diagnostic report (D11):
 
 `INV-FLOOR`:
 
-- Method: `make check-dependency-floors`, end to end.
+- Method: `make check-dependency-floors`, end to end, plus
+  `tests/dependency_floors.rs` driving the script against a stub Cargo for the
+  comparison and diagnostic branches.
 - Rationale: honesty of a floor is a compiler fact; only compiling at the
-  floor establishes it.
+  floor establishes it. The script's own comparison and rejection rules are
+  repository logic, so the stub-driven cases cover them independently of the
+  network and a real build.
 - Artefact: `scripts/check-dependency-floors.sh`, Make target,
-  `.github/workflows/dependency-floors.yml`.
+  `.github/workflows/dependency-floors.yml`, `tests/dependency_floors.rs`, and
+  `tests/support/dependency_floors.rs`.
 - Evidence: exit 0, with the printed table showing every direct dependency at
   its floor (including `camino` 1.2.0 and `proptest` 1.9.0, which differ from
-  `Cargo.lock`).
+  `Cargo.lock`); the stub-driven cases pass and reject an inverted comparison,
+  a removed pre-release check, and a skipped optional dependency.
 - Non-vacuity: in a scratch edit of the working tree, never committed:
   (a) lower a floor below a version some other package requires (candidate:
   `serde = "1.0.100"`, which `serde_json` is expected to lift; confirm by
@@ -1889,6 +1897,24 @@ After the last narrowing:
 Logs:
 `/tmp/{lint,test,deny,check-dependency-floors}-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline.out`.
 
+PR review repair evidence (2026-12-25):
+
+```plaintext
+3892f4b Clear CodeScene findings in dependency baseline tests
+  cs delta c2a53ce 3892f4b -> no findings
+tests/dependency_floors.rs (10 cases, stub Cargo; no network, no real build)
+  caret at floor                         -> exit 0; reaches cargo check
+  resolution above floor                 -> exit 1 naming crate and version
+  non-caret, pre-release, incomplete     -> exit 1 naming each rule
+  absent optional dependency             -> skipped
+  absent required dependency             -> exit 1 naming the requirement
+Negative controls (scratch edits of the script, reverted):
+  invert comparison            -> 3 tests fail
+  remove pre-release resolution check -> 1 test fails
+  remove optional skip         -> 1 test fails
+  remove pre-release requirement check -> 1 test fails
+```
+
 ## Interfaces and dependencies
 
 New development dependencies: `semver = "1.0.28"` (`MIT OR Apache-2.0`),
@@ -1946,10 +1972,19 @@ New Make targets: `deny`, `check-dependency-floors`. New files: `deny.toml`,
 `.github/workflows/dependency-floors.yml`, `tests/dependency_baseline.rs`,
 `tests/dependency_baseline/{requirement,manifest,records,property}.rs`,
 `tests/features/dependency_baseline.feature`, one snapshot file under
-`tests/dependency_baseline/snapshots/`, `docs/dependency-baseline.md`, and
+`tests/dependency_baseline/snapshots/`, `tests/dependency_floors.rs`,
+`tests/support/dependency_floors.rs`, `docs/dependency-baseline.md`, and
 `docs/adrs/adr-0008-dependency-and-licence-baseline.md`.
 
 ## Revision note
+
+- 2026-12-25: PR review repairs. Added `tests/dependency_floors.rs` and
+  `tests/support/dependency_floors.rs` so the floor script's comparison and
+  diagnostics are covered without a network fetch, extended the `INV-FLOOR`
+  verification entry to name them, recorded the stub-driven negative controls,
+  and removed the unused crate-name strategy from the `L-CLASSIFY` property so
+  the lemma and the property describe the same domain. No approved scope
+  changed.
 
 - 2026-12-25: implementation completed through `EP-M5`. The plan records the
   narrowing outcomes (237 to 231 packages), the licence and floors evidence,

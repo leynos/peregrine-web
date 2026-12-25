@@ -554,6 +554,10 @@ Three gates enforce it:
   crates.io index, fails if any direct dependency resolves above its floor, and
   type-checks with `--all-targets --all-features --locked`. The scratch tree
   and build directory can be deleted when no longer needed.
+  `tests/dependency_floors.rs` drives the script against a stub Cargo and
+  fixture metadata (`tests/support/dependency_floors.rs`) to cover the floor
+  comparison, non-caret and pre-release rejection, and optional or missing
+  dependencies without a network fetch or a real build.
 
 ### Admit one dependency
 
