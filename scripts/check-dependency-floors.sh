@@ -28,25 +28,6 @@ note() {
   printf 'dependency-floors: %s\n' "$*" >&2
 }
 
-# Minimal resolution needs the live registry index: it must see every release
-# to choose the lowest one. Refuse rather than resolving against a stale cache
-# and reporting a misleading floor. `cargo config get` reports Cargo's
-# effective `net.offline`, so an explicit `CARGO_NET_OFFLINE=false` is allowed
-# while `net.offline = true` in inherited configuration is refused.
-mkdir -p -- "$floors_root"
-offline_stderr="$floors_root/net-offline.err"
-if effective_offline=$(
-  cd -- "$repo_root"
-  "$CARGO" -Zunstable-options config get --format json-value net.offline 2>"$offline_stderr"
-); then
-  if [ "$effective_offline" = true ]; then
-    fail 'Cargo net.offline is enabled; unset CARGO_NET_OFFLINE and net.offline so minimal versions resolve against the live index'
-  fi
-elif ! grep -q 'is not set' "$offline_stderr"; then
-  cat -- "$offline_stderr" >&2
-  fail 'cannot determine Cargo net.offline; Cargo could not report its configuration'
-fi
-
 # Recreate the scratch tree from everything Git would commit or leave
 # untracked (and not ignored), so an uncommitted floor raise can be checked
 # before it lands. `.cargo/` is left out so Cargo discovers the worktree's own
@@ -68,6 +49,28 @@ mkdir -p -- "$tree_dir"
     tar --null -T - -cf - |
     tar -xf - -C "$tree_dir"
 )
+
+# Minimal resolution needs the live registry index: it must see every release
+# to choose the lowest one. Refuse rather than resolving against a stale cache
+# and reporting a misleading floor. Query Cargo from the scratch tree rather
+# than the repository root: Cargo gives configuration nearer the working
+# directory precedence, so `target/dependency-floors/.cargo/config.toml` or
+# `target/.cargo/config.toml` can enable `net.offline` even when the root
+# reports it unset. `cargo config get` reports Cargo's effective `net.offline`,
+# so an explicit `CARGO_NET_OFFLINE=false` is allowed and an inherited
+# `net.offline = true` is refused.
+offline_stderr="$floors_root/net-offline.err"
+if effective_offline=$(
+  cd -- "$tree_dir"
+  "$CARGO" -Zunstable-options config get --format json-value net.offline 2>"$offline_stderr"
+); then
+  if [ "$effective_offline" = true ]; then
+    fail 'Cargo net.offline is enabled; unset CARGO_NET_OFFLINE and net.offline so minimal versions resolve against the live index'
+  fi
+elif ! grep -q 'is not set' "$offline_stderr"; then
+  cat -- "$offline_stderr" >&2
+  fail 'cannot determine Cargo net.offline; Cargo could not report its configuration'
+fi
 
 # Print the effective rustflags so a surprising build configuration is visible
 # in the log beside the floors result.

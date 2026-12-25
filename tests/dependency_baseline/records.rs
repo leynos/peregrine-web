@@ -9,12 +9,15 @@
 use std::collections::BTreeMap;
 
 use camino::Utf8Path;
-use cap_std::{ambient_authority, fs_utf8::Dir};
+use paths::ManifestRoot;
 
 use super::{
     manifest::{DependencyDecl, DependencyTable},
     report::Diagnostic,
 };
+
+#[path = "records_paths.rs"]
+mod paths;
 
 /// The fields of one baseline record.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -245,32 +248,6 @@ fn read_records(
     records
 }
 
-/// Verifies that each `used-by` path exists relative to the manifest root.
-///
-/// A root that cannot be opened is reported once under `used-by` rather than
-/// turning every path into a false "does not exist" diagnostic, and the
-/// underlying I/O error is preserved in the detail.
-fn used_by_diagnostics(
-    record: RecordRef<'_>,
-    paths: &[String],
-    root: &Utf8Path,
-) -> Vec<Diagnostic> {
-    let dir = match Dir::open_ambient_dir(root, ambient_authority()) {
-        Ok(dir) => dir,
-        Err(error) => {
-            return vec![record.diagnostic(
-                "used-by",
-                format!("cannot open manifest root `{root}`: {error}"),
-            )];
-        }
-    };
-    paths
-        .iter()
-        .filter(|path| !dir.exists(path))
-        .map(|path| record.diagnostic("used-by", format!("path `{path}` does not exist")))
-        .collect()
-}
-
 /// Builds a diagnostic for one declaration or record key under the given rule.
 fn key_diagnostic(key: &RecordKey, rule: &'static str, detail: &'static str) -> Diagnostic {
     Diagnostic::for_crate(key.0.as_str(), &key.1, rule, detail.to_owned())
@@ -330,13 +307,13 @@ fn matched_record_diagnostics(
     key: &RecordKey,
     decl: &DependencyDecl,
     record: &BaselineRecord,
-    root: &Utf8Path,
+    root: &ManifestRoot<'_>,
 ) -> Vec<Diagnostic> {
     let record_ref = RecordRef {
         table: key.0,
         crate_name: &key.1,
     };
-    let mut diagnostics = used_by_diagnostics(record_ref, &record.used_by, root);
+    let mut diagnostics = root.used_by_diagnostics(record_ref, &record.used_by);
     diagnostics.extend(feature_rationale_diagnostics(decl, record));
     diagnostics
 }
@@ -354,11 +331,17 @@ pub(crate) fn record_diagnostics(
         .map(|decl| ((decl.table, decl.name.as_str().to_owned()), decl))
         .collect();
     diagnostics.extend(unmatched_diagnostics(&declared, &records));
+    let manifest_root = ManifestRoot::open(root);
     for (key, entry) in &records {
         let (Some(decl), Some(record)) = (declared.get(key), entry.valid()) else {
             continue;
         };
-        diagnostics.extend(matched_record_diagnostics(key, decl, record, root));
+        diagnostics.extend(matched_record_diagnostics(
+            key,
+            decl,
+            record,
+            &manifest_root,
+        ));
     }
     diagnostics
 }

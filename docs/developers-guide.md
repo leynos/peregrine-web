@@ -553,18 +553,23 @@ Three gates enforce it:
 - `make check-dependency-floors` runs `scripts/check-dependency-floors.sh`. It
   copies the tracked and untracked-but-not-ignored files present in the
   worktree (excluding `.cargo/`; a tracked path deleted without staging is
-  skipped), refuses to run when Cargo's effective `net.offline` is enabled, and
-  resolves with `cargo generate-lockfile -Zdirect-minimal-versions` against the
-  live crates.io index. It fails if any direct dependency resolves above its
-  floor, prints one `dependency-floors: <table> <crate> <version>` line for
-  each verified floor, and type-checks with
-  `--all-targets --all-features --locked`. The scratch tree and build directory
-  can be deleted when no longer needed. `tests/dependency_floors.rs` drives the
-  script against a stub Cargo and fixture metadata
-  (`tests/support/dependency_floors.rs`) to cover the floor comparison and its
-  report, the offline guard, worktree copying, non-caret and pre-release
-  rejection, and optional or missing dependencies without a network fetch or a
-  real build.
+  skipped), refuses to run when Cargo's effective `net.offline` is enabled as
+  queried from the scratch tree, and resolves with
+  `cargo generate-lockfile -Zdirect-minimal-versions` against the live
+  crates.io index. Querying from the scratch tree means a nearer configuration
+  under `target/` that enables offline mode is refused, not just one at the
+  repository root. It fails if any direct dependency resolves above its floor,
+  prints one `dependency-floors: <table> <crate> <version>` line for each
+  verified floor, and type-checks with `--all-targets --all-features --locked`.
+  The scratch tree and build directory can be deleted when no longer needed.
+  `tests/dependency_floors.rs` and its `cases`, `kinds`, `offline`, and
+  `worktree` child modules drive the script against a stub Cargo and fixture
+  metadata (`tests/support/dependency_floors.rs`) to cover the floor comparison
+  and its report, the `dev-dependencies` table mapping, the offline guard from
+  the scratch tree including a deeper configuration and `CARGO_NET_OFFLINE`
+  precedence, worktree copying (including a broken symlink), non-caret and
+  pre-release rejection, and optional or missing dependencies without a network
+  fetch or a real build.
 
 ### Admit one dependency
 
@@ -694,13 +699,14 @@ combine a tool bump with a dependency update.
 
 `tests/dependency_baseline.rs` loads its support files as child modules through
 `#[path]`: `requirement.rs` (classification), `manifest.rs` (extraction and
-declaration-form checks), `records.rs` (record comparison), `property.rs` (the
-generated property), `report.rs` (sorted diagnostics), `snapshot.rs`, and the
-BDD bindings in `bdd.rs`. These modules belong to that test binary; they are
-not shared support and must not be imported by other test binaries or
-production code. A later contract that needs manifest parsing moves the
-relevant modules to `tests/support/` through a documented change that updates
-this section, rather than copying them or adding a second manifest parser.
+declaration-form checks), `records.rs` (record comparison), `records_paths.rs`
+(manifest-root path checks), `property.rs` (the generated property),
+`report.rs` (sorted diagnostics), `snapshot.rs`, and the BDD bindings in
+`bdd.rs`. These modules belong to that test binary; they are not shared support
+and must not be imported by other test binaries or production code. A later
+contract that needs manifest parsing moves the relevant modules to
+`tests/support/` through a documented change that updates this section, rather
+than copying them or adding a second manifest parser.
 
 ## The experimental spike module
 

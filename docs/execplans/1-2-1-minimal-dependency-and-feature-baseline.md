@@ -358,6 +358,17 @@ Limits:
   does not run content checks on an invalid-record placeholder, and the
   developers' guide, users' guide, contents index, and baseline record were
   updated for the review findings (see `Artefacts and notes`).
+- [x] (2026-12-25) Formal-review confirmation repair: the floor script's
+  offline guard now queries Cargo's effective `net.offline` from the scratch
+  tree where resolution runs, so a nearer configuration under `target/` that
+  enables offline mode is refused; the floor tests were split into `cases`,
+  `kinds`, `offline`, and `worktree` child modules and cover dependency-table
+  mapping, deeper configuration and `CARGO_NET_OFFLINE` precedence, and a
+  broken-symlink copy; the record checker receives an opened manifest root
+  (`ManifestRoot`) with an injected path-existence check,
+  `invalid_record_skips_content_checks` asserts the exact diagnostic set, and
+  the report module has a detail-order permutation case (see
+  `Artefacts and notes`).
 
 ## Surprises & discoveries
 
@@ -648,11 +659,13 @@ Limits:
   excluding `.cargo/`, into a fresh `target/dependency-floors/tree/`, so that
   only the worktree's own Cargo configuration applies; runs
   `cargo generate-lockfile -Zdirect-minimal-versions` without `--offline`,
-  refusing to run when Cargo's effective `net.offline` is enabled (an explicit
-  `CARGO_NET_OFFLINE=false` is allowed) and skipping a tracked path deleted in
-  the worktree but not staged; fails unless every direct dependency resolves to
-  exactly its floor, naming the package that forced any lift (`cargo tree -i`);
-  then runs `cargo check --all-targets --all-features --locked` with
+  refusing to run when Cargo's effective `net.offline` is enabled as queried
+  from the scratch tree (so a nearer configuration under `target/` counts, and
+  an explicit `CARGO_NET_OFFLINE=false` is allowed) and skipping a tracked path
+  deleted in the worktree but not staged; fails unless every direct dependency
+  resolves to exactly its floor, naming the package that forced any lift
+  (`cargo tree -i`); then runs
+  `cargo check --all-targets --all-features --locked` with
   `CARGO_TARGET_DIR=target/dependency-floors/build`, which survives between
   runs. CI runs it from `.github/workflows/dependency-floors.yml` on pull
   requests touching `src/**`, `tests/**`, `examples/**`, `Cargo.toml`,
@@ -848,6 +861,26 @@ Limits:
   No `src/` file, runtime dependency, or unplanned functional scope was added,
   and all acceptance evidence is recorded. Recorded for reviewer visibility.
   Date/Author: 2026-12-25, implementation agent.
+- D26. Decision: query Cargo's effective `net.offline` from the scratch tree
+  rather than the repository root, so a nearer configuration under `target/`
+  (`target/dependency-floors/.cargo/config.toml` or
+  `target/.cargo/config.toml`) that enables offline mode is refused; split the
+  floor tests into `cases`, `kinds`, `offline`, and `worktree` child modules
+  and add dependency-table, deeper-configuration, environment-override,
+  scratch-tree-query, and broken-symlink cases. Group the opened manifest root
+  and its path in a `ManifestRoot` struct (defined in `records_paths.rs`)
+  passed to the record content check, keeping one ambient open in
+  `record_diagnostics` and injecting a narrow existence check into
+  `used_by_diagnostics`; `invalid_record_skips_content_checks` asserts the
+  exact diagnostic set, and `report.rs` adds a detail-order permutation case.
+  Rationale: the formal-review confirmation showed that Cargo gives
+  configuration nearer the working directory precedence, so the earlier root
+  query missed configuration inherited by the resolution step, and it asked for
+  the fixture to model dependency kinds, for the filesystem boundary to be
+  injected, for the exact diagnostic set, and for report tie-breaking coverage;
+  the child modules and `ManifestRoot` keep each file under the 400-line limit
+  and each function within the argument limit. Date/Author: 2026-12-25,
+  implementation agent.
 - D25. Decision: address the formal-review findings by checking Cargo's
   effective `net.offline` with
   `cargo -Zunstable-options config get --format json-value net.offline`
@@ -1587,12 +1620,12 @@ D8: recreate `target/dependency-floors/tree/` from
 `cargo -Zunstable-options config get build.rustflags` there and print it so the
 effective configuration is in the log; resolve with
 `cargo generate-lockfile -Zdirect-minimal-versions`, refusing to run when
-Cargo's effective `net.offline` is enabled; compare each direct dependency's
-resolved version (from `cargo metadata --format-version 1 --locked`) with its
-requirement's floor and fail, naming the forcing package from `cargo tree -i`,
-on any difference; then type-check with
-`CARGO_TARGET_DIR=target/dependency-floors/build`. Add the `.PHONY` Make target
-and the workflow.
+Cargo's effective `net.offline` is enabled as queried from the scratch tree;
+compare each direct dependency's resolved version (from
+`cargo metadata --format-version 1 --locked`) with its requirement's floor and
+fail, naming the forcing package from `cargo tree -i`, on any difference; then
+type-check with `CARGO_TARGET_DIR=target/dependency-floors/build`. Add the
+`.PHONY` Make target and the workflow.
 
 Run the target. If a development floor fails to type-check, that is the red
 evidence: raise the floor in `Cargo.toml` to the lowest passing version (the
@@ -2008,6 +2041,44 @@ Negative controls (scratch edits, reverted):
   remove the deletion filter       -> deleted_tracked_paths_are_skipped_and_symlinks_are_copied fails
 ```
 
+Formal-review confirmation repair evidence (2026-12-25, after `619a5b6`):
+
+```plaintext
+scripts/check-dependency-floors.sh:
+  the net.offline query runs from target/dependency-floors/tree after the
+  scratch tree is created, before resolution; the guard stays effective-false
+  allowed, effective-true refused, query error reported
+tests/dependency_floors.rs (24 cases) split into child modules:
+  cases.rs    - floor comparison, diagnostics, reported floors, optional skip
+  kinds.rs    - dev-dependency floor reported under `dev-dependencies` and
+                reaching the type check; a lifted dev-dependency floor fails
+  offline.rs  - offline query runs from the scratch tree; deeper tree
+                net.offline=true is refused with the root unset or false;
+                deeper tree false overrides root true; CARGO_NET_OFFLINE
+                false/true overrides the configuration; unreadable config
+  worktree.rs - deleted tracked path skipped, file and symlinks (including a
+                broken symlink) copied pointing at their targets
+tests/support/dependency_floors.rs:
+  stub Cargo models Cargo configuration discovery: root value inherited,
+  deeper target/dependency-floors/tree value overrides, CARGO_NET_OFFLINE
+  overrides both; the trace records each call's working directory; the
+  fixture models `kind` for normal and dev dependencies
+tests/dependency_baseline (61 cases):
+  records_paths.rs holds ManifestRoot (the opened root and its path) and the
+  narrow used_by_diagnostics helper that takes an injected existence check;
+  records.rs keeps the content checks and record_diagnostics opens the root
+  once, with unit cases for a rejected path and an all-present list;
+  invalid_record_skips_content_checks asserts the exact diagnostic set;
+  report.rs adds a detail-order permutation case for diagnostics sharing
+  table, crate and rule
+Probe on the host: with target/dependency-floors/.cargo/config.toml setting
+  net.offline = true, the script exits 1 naming Cargo's offline setting;
+  after removing it, the script exits 0 with every floor verified
+Negative controls (scratch edits, reverted):
+  query from the repository root -> 4 dependency_floors tests fail
+  restore the placeholder default record -> invalid_record_skips_content_checks fails
+```
+
 ## Interfaces and dependencies
 
 New development dependencies: `semver = "1.0.28"` (`MIT OR Apache-2.0`),
@@ -2067,11 +2138,27 @@ New Make targets: `deny`, `check-dependency-floors`. New files: `deny.toml`,
 `.github/workflows/dependency-floors.yml`, `tests/dependency_baseline.rs`,
 `tests/dependency_baseline/{requirement,manifest,records,property}.rs`,
 `tests/features/dependency_baseline.feature`, one snapshot file under
-`tests/dependency_baseline/snapshots/`, `tests/dependency_floors.rs`,
-`tests/support/dependency_floors.rs`, `docs/dependency-baseline.md`, and
+`tests/dependency_baseline/snapshots/`, `tests/dependency_floors.rs` with its
+`cases`, `kinds`, `offline`, and `worktree` child modules under
+`tests/dependency_floors/`, `tests/support/dependency_floors.rs`,
+`docs/dependency-baseline.md`, and
 `docs/adrs/adr-0008-dependency-and-licence-baseline.md`.
 
 ## Revision note
+
+- 2026-12-25: formal-review confirmation repair. Moved the floor script's
+  offline query into the scratch tree after the copy and before resolution, so
+  a nearer configuration under `target/` is refused. Split the floor tests into
+  `cases`, `kinds`, `offline`, and `worktree` child modules, extended the stub
+  Cargo to model configuration inheritance and dependency kinds, and added
+  dependency-table, deeper-configuration, environment-override,
+  scratch-tree-query, and broken-symlink cases. Grouped the opened manifest
+  root in `ManifestRoot` in `records_paths.rs`, injected the path-existence
+  check into `used_by_diagnostics`, tightened
+  `invalid_record_skips_content_checks` to the exact diagnostic set, and added
+  a detail-order permutation case to `report.rs`. Added D26, the repair
+  evidence block, and the progress entry; updated D8, EP-M3, the interfaces
+  listing, and the manuals. No approved scope changed.
 
 - 2026-12-25: formal-review repairs. Changed the floor script's offline guard
   to Cargo's effective `net.offline` and made its scratch copy skip unstaged

@@ -25,17 +25,32 @@ type Read<T> = Result<T, Box<dyn Error>>;
 static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
 
 /// Stub Cargo answering each subcommand from the fixture metadata and trace.
+///
+/// `net.offline` models Cargo's configuration discovery: the root setting is
+/// inherited everywhere, the tree setting is a deeper configuration that wins
+/// when queried from `target/dependency-floors/tree`, and `CARGO_NET_OFFLINE`
+/// overrides both. The trace records the working directory each call used.
 const FAKE_CARGO: &str = concat!(
     "#!/bin/sh\n",
-    "printf 'cargo:%s\\n' \"$*\" >> \"$FLOORS_TRACE\"\n",
+    "printf 'cargo:%s@%s\\n' \"$*\" \"$PWD\" >> \"$FLOORS_TRACE\"\n",
     "case \"$1\" in\n",
     "  -Zunstable-options)\n",
     "    case \" $* \" in\n",
-    "      *' net.offline '*) case \"${FLOORS_NET_OFFLINE:-unset}\" in\n",
-    "        unset) printf 'error: config value `net.offline` is not set\\n' >&2; exit 101 ;;\n",
-    "        error) printf 'error: configuration is unreadable\\n' >&2; exit 101 ;;\n",
-    "        *) printf '%s\\n' \"$FLOORS_NET_OFFLINE\" ;;\n",
-    "      esac ;;\n",
+    "      *' net.offline '*)\n",
+    "        if [ -n \"${CARGO_NET_OFFLINE:-}\" ]; then\n",
+    "          offline=$CARGO_NET_OFFLINE\n",
+    "        else\n",
+    "          case \"$PWD\" in\n",
+    "            */target/dependency-floors/tree)\n",
+    "              offline=${FLOORS_TREE_NET_OFFLINE:-${FLOORS_ROOT_NET_OFFLINE:-unset}} ;;\n",
+    "            *) offline=${FLOORS_ROOT_NET_OFFLINE:-unset} ;;\n",
+    "          esac\n",
+    "        fi\n",
+    "        case \"$offline\" in\n",
+    "          unset) printf 'error: config value `net.offline` is not set\\n' >&2; exit 101 ;;\n",
+    "          error) printf 'error: configuration is unreadable\\n' >&2; exit 101 ;;\n",
+    "          *) printf '%s\\n' \"$offline\" ;;\n",
+    "        esac ;;\n",
     "      *) printf '%s\\n' '[\"-Zthreads=8\"]' ;;\n",
     "    esac ;;\n",
     "  generate-lockfile) exit 0 ;;\n",
@@ -70,11 +85,39 @@ pub(super) enum Resolution {
 /// Options for a floor-script run beyond the dependency metadata.
 #[derive(Clone, Copy, Default)]
 pub(super) struct RunOptions {
-    /// The value the stub Cargo reports for `net.offline`; `None` reports the
-    /// setting as unset, as Cargo does when no configuration enables it.
-    pub(super) net_offline: Option<&'static str>,
+    /// The `net.offline` value the stub reports for configuration visible from
+    /// the repository root; `None` reports it unset everywhere it is not
+    /// overridden.
+    pub(super) root_net_offline: Option<&'static str>,
+    /// The `net.offline` value the stub reports for a deeper configuration
+    /// under `target/dependency-floors/`, which wins when the query runs from
+    /// the scratch tree; `None` inherits the root value.
+    pub(super) tree_net_offline: Option<&'static str>,
+    /// A `CARGO_NET_OFFLINE` value set for the child; the stub lets it
+    /// override both configuration files, as Cargo does.
+    pub(super) cargo_net_offline: Option<&'static str>,
     /// Extra tracked paths the stub Git lists, space separated.
     pub(super) extra_tracked: &'static str,
+}
+
+/// Which dependency table a fixture dependency is declared in.
+#[derive(Clone, Copy, Default)]
+pub(super) enum DependencyKind {
+    /// A `[dependencies]` entry, which Cargo metadata reports with a null kind.
+    #[default]
+    Normal,
+    /// A `[dev-dependencies]` entry, which Cargo metadata reports as `"dev"`.
+    Dev,
+}
+
+impl DependencyKind {
+    /// Returns the `kind` value Cargo metadata reports for this table.
+    fn metadata_kind(self) -> Option<&'static str> {
+        match self {
+            Self::Normal => None,
+            Self::Dev => Some("dev"),
+        }
+    }
 }
 
 /// One direct dependency the fixture manifest declares.
@@ -84,6 +127,8 @@ pub(super) struct DirectDependency {
     name: &'static str,
     /// Requirement string the fixture metadata reports.
     requirement: &'static str,
+    /// Which dependency table declares it.
+    kind: DependencyKind,
     /// Whether the dependency is optional.
     optional: bool,
     /// Resolution chosen by the stub metadata.
@@ -97,7 +142,13 @@ impl DirectDependency {
         requirement: &'static str,
         resolution: Resolution,
     ) -> Self {
-        Self::with_optional(name, requirement, false, resolution)
+        Self {
+            name,
+            requirement,
+            kind: DependencyKind::Normal,
+            optional: false,
+            resolution,
+        }
     }
 
     /// Builds an optional dependency with a resolution.
@@ -106,22 +157,20 @@ impl DirectDependency {
         requirement: &'static str,
         resolution: Resolution,
     ) -> Self {
-        Self::with_optional(name, requirement, true, resolution)
+        let mut dependency = Self::new(name, requirement, resolution);
+        dependency.optional = true;
+        dependency
     }
 
-    /// Builds a dependency choosing whether it is optional.
-    const fn with_optional(
+    /// Builds a development dependency with a resolution.
+    pub(super) const fn dev(
         name: &'static str,
         requirement: &'static str,
-        optional: bool,
         resolution: Resolution,
     ) -> Self {
-        Self {
-            name,
-            requirement,
-            optional,
-            resolution,
-        }
+        let mut dependency = Self::new(name, requirement, resolution);
+        dependency.kind = DependencyKind::Dev;
+        dependency
     }
 
     /// Returns the resolved package id and version, when resolved.
@@ -143,7 +192,7 @@ fn metadata(dependencies: &[DirectDependency]) -> Value {
             json!({
                 "name": dep.name,
                 "req": dep.requirement,
-                "kind": null,
+                "kind": dep.kind.metadata_kind(),
                 "optional": dep.optional,
             })
         })
@@ -167,7 +216,7 @@ fn metadata(dependencies: &[DirectDependency]) -> Value {
         node_deps.push(json!({
             "name": dep.name.replace('-', "_"),
             "pkg": package_id,
-            "dep_kinds": [{"kind": null, "target": null}],
+            "dep_kinds": [{"kind": dep.kind.metadata_kind(), "target": null}],
         }));
     }
     json!({
@@ -269,8 +318,14 @@ impl FloorsFixture {
             .env("FLOORS_METADATA", self.metadata_path.as_str())
             .env("FLOORS_TRACE", self.trace_path.as_str())
             .env("FLOORS_EXTRA_TRACKED", options.extra_tracked);
-        if let Some(net_offline) = options.net_offline {
-            command.env("FLOORS_NET_OFFLINE", net_offline);
+        for (name, value) in [
+            ("FLOORS_ROOT_NET_OFFLINE", options.root_net_offline),
+            ("FLOORS_TREE_NET_OFFLINE", options.tree_net_offline),
+            ("CARGO_NET_OFFLINE", options.cargo_net_offline),
+        ] {
+            if let Some(offline) = value {
+                command.env(name, offline);
+            }
         }
         let output = command.output()?;
         Ok(output)

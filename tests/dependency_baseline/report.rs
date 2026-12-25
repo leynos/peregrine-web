@@ -141,6 +141,41 @@ mod tests {
         );
     }
 
+    /// Diagnostics sharing table, crate, and rule sort by detail, so the
+    /// report is deterministic even when only the detail differs.
+    #[test]
+    fn report_sorts_shared_table_crate_and_rule_by_detail() {
+        let ordered = [
+            "dependencies.bytes: used-by: path `a` does not exist",
+            "dependencies.bytes: used-by: path `b` does not exist",
+            "dependencies.bytes: used-by: path `c` does not exist",
+        ];
+        let diagnostics: Vec<Diagnostic> = ["a", "b", "c"]
+            .iter()
+            .map(|name| {
+                Diagnostic::for_crate(
+                    "dependencies",
+                    "bytes",
+                    "used-by",
+                    format!("path `{name}` does not exist"),
+                )
+            })
+            .collect();
+        let mut reversed = diagnostics.clone();
+        reversed.reverse();
+        reversed.swap(0, 1);
+        assert_eq!(
+            Report::new(diagnostics.clone()).render(),
+            ordered.join("\n"),
+            "the reference order must be sorted by detail"
+        );
+        assert_eq!(
+            Report::new(reversed).render(),
+            ordered.join("\n"),
+            "a permuted input must sort to the same detail order"
+        );
+    }
+
     /// A report with one diagnostic is never empty.
     #[test]
     fn non_empty_report_reports_not_empty() {

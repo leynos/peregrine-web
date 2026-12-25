@@ -3,8 +3,11 @@
 use camino::{Utf8Path, Utf8PathBuf};
 use rstest::rstest;
 
-use super::record_diagnostics;
-use crate::manifest::{parse_manifest, scan_manifest};
+use super::{paths::used_by_diagnostics, record_diagnostics};
+use crate::{
+    manifest::{DependencyTable, parse_manifest, scan_manifest},
+    records::RecordRef,
+};
 
 /// Runs record checking over a fixture manifest rooted at `root`.
 fn diagnostics_with_root(source: &str, root: &Utf8Path) -> Vec<String> {
@@ -119,23 +122,47 @@ fn invalid_record_skips_content_checks() {
         "feature-rationale = \"Defaults are unused.\"\n",
     );
     let found = diagnostics(source);
-    assert!(
-        found
-            .iter()
-            .any(|line| line.starts_with("dependencies.bytes: record:")),
-        "the empty purpose must be reported: {found:?}"
+    assert_eq!(
+        found,
+        vec!["dependencies.bytes: record: purpose must not be empty"],
+        "an invalid record must report only its own field error"
     );
-    assert!(
-        !found
-            .iter()
-            .any(|line| line.starts_with("dependencies.bytes: feature-rationale:")),
-        "an invalid record must not produce a feature-rationale diagnostic: {found:?}"
+}
+
+/// The `used-by` check reports only paths the injected existence check rejects,
+/// so the helper never needs ambient filesystem access.
+#[test]
+fn used_by_reports_only_paths_the_injected_check_says_are_missing() {
+    let record = RecordRef {
+        table: DependencyTable::Dependencies,
+        crate_name: "bytes",
+    };
+    let paths = vec!["src".to_owned(), "missing".to_owned()];
+    let exists = |path: &str| path == "src";
+    let found: Vec<String> = used_by_diagnostics(record, &paths, &exists)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        found,
+        vec!["dependencies.bytes: used-by: path `missing` does not exist"],
+        "only the path the check rejects must be reported"
     );
+}
+
+/// Every path passing the injected check produces no diagnostic.
+#[test]
+fn used_by_reports_nothing_when_every_injected_check_passes() {
+    let record = RecordRef {
+        table: DependencyTable::DevDependencies,
+        crate_name: "insta",
+    };
+    let paths = vec!["tests".to_owned(), "src".to_owned()];
+    let exists = |_path: &str| true;
+    let found = used_by_diagnostics(record, &paths, &exists);
     assert!(
-        !found
-            .iter()
-            .any(|line| line.starts_with("dependencies.bytes: unrecorded:")),
-        "a present invalid record must still suppress the unrecorded diagnostic: {found:?}"
+        found.is_empty(),
+        "all existing paths must produce no diagnostic: {found:?}"
     );
 }
 

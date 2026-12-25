@@ -66,6 +66,7 @@ compact and omits build output such as `target/`.
 │   │   ├── property.rs
 │   │   ├── records.rs
 │   │   ├── records_cases.rs
+│   │   ├── records_paths.rs
 │   │   ├── report.rs
 │   │   ├── requirement.rs
 │   │   └── snapshot.rs
@@ -96,6 +97,11 @@ compact and omits build output such as `target/`.
 │   ├── body_adapter_property.rs
 │   ├── body_adapter_spike.rs
 │   ├── dependency_baseline.rs
+│   ├── dependency_floors/
+│   │   ├── cases.rs
+│   │   ├── kinds.rs
+│   │   ├── offline.rs
+│   │   └── worktree.rs
 │   ├── dependency_floors.rs
 │   ├── network_body_spike.rs
 │   ├── ownership_contract.rs
@@ -218,13 +224,16 @@ compact and omits build output such as `target/`.
 - `tests/features/`: Gherkin feature files bound to `rstest-bdd` scenarios.
 - `tests/dependency_baseline/`: Child modules of `tests/dependency_baseline.rs`
   that hold the requirement classifier, manifest extraction, record comparison,
-  property, sorted report, snapshot, and BDD bindings for the dependency
-  baseline. They belong to that binary and are not shared support; see the
-  developers' guide's reuse policy.
-- `tests/dependency_floors.rs` and `tests/support/dependency_floors.rs`: Drive
+  manifest-root path checks, property, sorted report, snapshot, and BDD
+  bindings for the dependency baseline. They belong to that binary and are not
+  shared support; see the developers' guide's reuse policy.
+- `tests/dependency_floors.rs`, its `cases`, `kinds`, `offline`, and `worktree`
+  child modules under `tests/dependency_floors/`, and
+  `tests/support/dependency_floors.rs`: Drive
   `scripts/check-dependency-floors.sh` against a stub Cargo and fixture
-  metadata, covering the floor comparison and its diagnostics without a network
-  fetch.
+  metadata, covering the floor comparison, dependency-table reporting, the
+  offline guard, the worktree copy, and their diagnostics without a network
+  fetch. The child modules belong to that binary and are not shared support.
 - `tests/stub.rs`: Keeps the generated test directory valid until real tests
   replace it.
 - `tools/mold/`: Pins the supported `mold` release and archive checksums.
