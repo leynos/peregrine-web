@@ -121,6 +121,12 @@ def floor_of(requirement):
     return floor
 
 
+def table_name(kind):
+    """Return the manifest table name for a Cargo dependency kind."""
+    return {"dev": "dev-dependencies", "build": "build-dependencies"}.get(kind, "dependencies")
+
+
+matched = []
 problems = []
 for dependency in sorted(root["dependencies"], key=lambda item: (item["kind"] or "", item["name"])):
     kind = dependency.get("kind")
@@ -149,6 +155,8 @@ for dependency in sorted(root["dependencies"], key=lambda item: (item["kind"] or
         problems.append(
             (name, f"{name}: requirement {requirement} resolves to {package['version']}, above its floor {floor_text}")
         )
+        continue
+    matched.append((table_name(kind), name, package["version"]))
 
 if problems:
     for _, problem in problems:
@@ -165,6 +173,11 @@ if problems:
             check=False,
         )
     sys.exit(1)
+
+# Every direct dependency resolved at its floor; print the verified floors
+# before the type check, which may fail if the floor's API is insufficient.
+for table, name, version in matched:
+    print(f"dependency-floors: {table} {name} {version}")
 PY
 then
   fail 'one or more direct dependencies did not resolve at their declared floor'

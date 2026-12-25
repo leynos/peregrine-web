@@ -347,6 +347,11 @@ Limits:
   cleared in `3892f4b`; `tests/dependency_floors.rs` and
   `tests/support/dependency_floors.rs` added to cover the floor script, and the
   unused crate-name strategy removed from the `L-CLASSIFY` property.
+- [x] (2026-12-25) ExecPlan assessment repairs: the floor script prints one
+  verified-floor line per matched direct dependency before the type check, and
+  the manifest contract requires `feature-rationale` for an explicit
+  `features = []` as well as for `default-features = false` (see
+  `Artefacts and notes`).
 
 ## Surprises & discoveries
 
@@ -608,20 +613,21 @@ Limits:
   Date/Author: 2026-11-14, planning agent; revised after expert review.
 - D6. Decision: keep the register in the manifest, as
   `[package.metadata.dependency-baseline.<table>.<crate>]` records with
-  `purpose`, `used-by`, and, where the declaration sets `features` or
+  `purpose`, `used-by`, and, where the declaration carries an explicit
+  `features` key (even an empty `features = []`) or sets
   `default-features = false`, `feature-rationale`. The contract test checks a
   one-to-one match between declarations and records by (table, crate), that
   `used-by` paths exist, and that `feature-rationale` is present exactly when
-  features are customized. It does not check version numbers or licences.
-  Rationale: this was the review panel's strongest alternative to a Markdown
-  table parsed by a test. It puts the justification in the same diff as the
-  declaration, Cargo ignores `package.metadata`, Dependabot edits only version
-  strings, and no Markdown formatting can break a Rust test. Each fact has one
-  primary mechanical owner (floors: the floors check; licences and sources:
-  `cargo-deny`; records and requirement form: the contract test); wildcard and
-  non-registry sources are deliberately checked by both `cargo-deny` and the
-  contract test as defence in depth. Date/Author: 2026-11-14, planning agent;
-  revised after expert review.
+  the declaration sets `features` or `default-features = false`. It does not
+  check version numbers or licences. Rationale: this was the review panel's
+  strongest alternative to a Markdown table parsed by a test. It puts the
+  justification in the same diff as the declaration, Cargo ignores
+  `package.metadata`, Dependabot edits only version strings, and no Markdown
+  formatting can break a Rust test. Each fact has one primary mechanical owner
+  (floors: the floors check; licences and sources: `cargo-deny`; records and
+  requirement form: the contract test); wildcard and non-registry sources are
+  deliberately checked by both `cargo-deny` and the contract test as defence in
+  depth. Date/Author: 2026-11-14, planning agent; revised after expert review.
 - D7. Decision: the baseline declares no Cargo features. The contract test
   fails on a `[features]` table or an `optional = true` declaration (which
   creates an implicit feature), citing design §11's matrix rule. The spike
@@ -834,6 +840,16 @@ Limits:
   No `src/` file, runtime dependency, or unplanned functional scope was added,
   and all acceptance evidence is recorded. Recorded for reviewer visibility.
   Date/Author: 2026-12-25, implementation agent.
+- D24. Decision: from the ExecPlan assessment reply, print one
+  `dependency-floors: <table> <crate> <version>` line per matched direct
+  dependency on success (after the comparison and before the type check,
+  keeping the full version including build metadata), and treat an explicit
+  `features = []` as customizing features so `feature-rationale` is required.
+  Rationale: EP-M3's acceptance wording asks for every direct dependency's
+  printed floor, and D6 and `INV-REGISTER` bind the rationale to the `features`
+  key, not to a non-empty list; an explicit empty list is a review decision and
+  is not distinguishable after parsing unless the scanner keeps the key's
+  presence. Date/Author: 2026-12-25, implementation agent.
 - D23. Decision: record the licence review in `docs/dependency-baseline.md`
   as the verbatim `list --layout license` output wrapped at 118 columns (230
   packages, expressions decomposed), followed by a 231-package expression table
@@ -1163,9 +1179,10 @@ context.
 - `INV-REGISTER` (`REQ-REGISTER`): the keys of `D` and `K` are equal as sets;
   every record has a non-empty `purpose` and at least one `used-by` path that
   exists relative to the manifest directory; a record has `feature-rationale`
-  exactly when its declaration sets `features` or `default-features = false`.
-  The diagnostic lists unrecorded declarations, orphan records, and field
-  violations separately.
+  exactly when its declaration carries an explicit `features` key (even an empty
+  `features = []`), which is distinct from an omitted key, or sets
+  `default-features = false`. The diagnostic lists unrecorded declarations,
+  orphan records, and field violations separately.
 - `INV-NO-FEATURES` (`REQ-FEATURES`): the manifest has no `[features]` table
   and no declaration with `optional`.
 - `INV-LICENCE` (`REQ-LICENCE`): for every `p` in `G`, on every platform and
@@ -1255,8 +1272,9 @@ repository:
   written.
 - Non-vacuity: fixture cases must reject an unrecorded declaration, an orphan
   record, an empty `purpose`, a `used-by` path that does not exist, a missing
-  `feature-rationale` for `default-features = false`, a superfluous one for a
-  default declaration, a crate present in both `dependencies` and
+  `feature-rationale` for `default-features = false`, a missing one for an
+  explicit empty `features = []`, a superfluous one for a default declaration
+  with no `features` key, a crate present in both `dependencies` and
   `dev-dependencies` with only one record, and an `optional` declaration; each
   diagnostic names the crate and rule.
 
@@ -1310,10 +1328,13 @@ The combined diagnostic report (D11):
 - Artefact: `scripts/check-dependency-floors.sh`, Make target,
   `.github/workflows/dependency-floors.yml`, `tests/dependency_floors.rs`, and
   `tests/support/dependency_floors.rs`.
-- Evidence: exit 0, with the printed table showing every direct dependency at
-  its floor (including `camino` 1.2.0 and `proptest` 1.9.0, which differ from
-  `Cargo.lock`); the stub-driven cases pass and reject an inverted comparison,
-  a removed pre-release check, and a skipped optional dependency.
+- Evidence: exit 0, with the command printing one
+  `dependency-floors: <table> <crate> <version>` line for every direct
+  dependency at its floor (including `camino` 1.2.0 and `proptest` 1.9.0, which
+  differ from `Cargo.lock`) before the locked type check; the stub-driven cases
+  pass and reject an inverted comparison, a removed pre-release check, and a
+  skipped optional dependency, and assert the per-dependency report order and
+  its absence on failure.
 - Non-vacuity: in a scratch edit of the working tree, never committed:
   (a) lower a floor below a version some other package requires (candidate:
   `serde = "1.0.100"`, which `serde_json` is expected to lift; confirm by
@@ -1915,6 +1936,27 @@ Negative controls (scratch edits of the script, reverted):
   remove pre-release requirement check -> 1 test fails
 ```
 
+ExecPlan assessment repair evidence (2026-12-25, after `a2fdb69`):
+
+```plaintext
+scripts/check-dependency-floors.sh:
+  matched direct dependencies are collected at their exact floor and printed
+  as `dependency-floors: <table> <crate> <version>` before the type check;
+  failure still exits 1 before any verified-floor line
+tests/dependency_floors.rs (12 cases): adds
+  matched_dependencies_are_reported_in_a_stable_order
+  failed_comparison_prints_no_verified_floors
+tests/dependency_baseline:
+  DependencyDecl/TableForm track whether the `features` key was present;
+  records_cases gains empty_features_with_rationale (passes) and
+  empty_features_missing_rationale (fails naming feature-rationale)
+Negative controls (scratch edits, reverted):
+  remove the floor report loop     -> 2 dependency_floors tests fail
+  make customizes_features ignore the key presence -> 2 records cases fail
+make check-dependency-floors -> exit 0; 25 verified-floor lines printed,
+  including `dev-dependencies camino 1.2.0` and `dev-dependencies proptest 1.9.0`
+```
+
 ## Interfaces and dependencies
 
 New development dependencies: `semver = "1.0.28"` (`MIT OR Apache-2.0`),
@@ -1977,6 +2019,14 @@ New Make targets: `deny`, `check-dependency-floors`. New files: `deny.toml`,
 `docs/adrs/adr-0008-dependency-and-licence-baseline.md`.
 
 ## Revision note
+
+- 2026-12-25: ExecPlan assessment repairs. The floor script now prints one
+  verified-floor line per direct dependency before the type check, matching the
+  EP-M3 acceptance wording; the manifest contract now distinguishes an omitted
+  `features` key from an explicit empty `features = []` and requires
+  `feature-rationale` for the latter, matching D6 and `INV-REGISTER`. Updated
+  `INV-FLOOR` and `INV-REGISTER` evidence, added D24 and the repair evidence
+  block. No approved scope changed.
 
 - 2026-12-25: PR review repairs. Added `tests/dependency_floors.rs` and
   `tests/support/dependency_floors.rs` so the floor script's comparison and

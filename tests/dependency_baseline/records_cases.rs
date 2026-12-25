@@ -24,6 +24,12 @@ fn diagnostics(source: &str) -> Vec<String> {
      \"Byte buffers.\"\nused-by = [\"src\"]\n",
     true
 )]
+#[case::empty_features_with_rationale(
+    "bytes = { version = \"1.12.1\", features = [] \
+     }\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \"Bytes.\"\nused-by \
+     = [\"src\"]\nfeature-rationale = \"The empty feature list is explicit.\"\n",
+    true
+)]
 #[case::missing_record("bytes = \"1.12.1\"\n", false)]
 fn recorded_declaration_passes_or_fails(#[case] body: &str, #[case] expected_empty: bool) {
     let source = format!("[package]\nname = \"fixture\"\n[dependencies]\n{body}");
@@ -71,6 +77,12 @@ fn recorded_declaration_passes_or_fails(#[case] body: &str, #[case] expected_emp
 #[case::superfluous_rationale(
     "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
      \"Bytes.\"\nused-by = [\"src\"]\nfeature-rationale = \"None needed.\"\n",
+    "dependencies.bytes: feature-rationale:"
+)]
+#[case::empty_features_missing_rationale(
+    "bytes = { version = \"1.12.1\", features = [] \
+     }\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \"Bytes.\"\nused-by \
+     = [\"src\"]\n",
     "dependencies.bytes: feature-rationale:"
 )]
 #[case::two_tables_one_record(

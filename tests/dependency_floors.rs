@@ -16,24 +16,30 @@ use support::{DirectDependency, FloorsFixture, Resolution};
 struct Outcome {
     /// Whether the script exited successfully.
     succeeded: bool,
+    /// The script's standard output text.
+    stdout: String,
     /// The script's standard error text.
     stderr: String,
     /// The recorded stub Cargo invocations.
     trace: String,
 }
 
-/// Runs the script over one dependency and collects its outcome.
-fn run_one(dependency: DirectDependency) -> Outcome {
+/// Runs the script over a set of dependencies and collects its outcome.
+fn run_all(dependencies: &[DirectDependency]) -> Outcome {
     let fixture = FloorsFixture::new().expect("create a dependency-floor fixture");
     let output = fixture
-        .run(&[dependency])
+        .run(dependencies)
         .expect("run the dependency-floor script");
     Outcome {
         succeeded: output.status.success(),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         trace: fixture.trace().expect("read the Cargo invocation trace"),
     }
 }
+
+/// Runs the script over one dependency and collects its outcome.
+fn run_one(dependency: DirectDependency) -> Outcome { run_all(&[dependency]) }
 
 /// A caret requirement resolving at its floor passes and reaches the check.
 #[test]
@@ -61,6 +67,13 @@ fn caret_requirement_at_its_floor_passes_and_type_checks() {
             .contains("cargo:generate-lockfile -Zdirect-minimal-versions"),
         "the script must resolve with direct-minimal-versions: {}",
         outcome.trace
+    );
+    assert!(
+        outcome
+            .stdout
+            .contains("dependency-floors: dependencies bytes 1.12.1"),
+        "the script must report each verified floor: {}",
+        outcome.stdout
     );
 }
 
@@ -167,5 +180,50 @@ fn absent_optional_dependency_is_skipped() {
     assert!(
         !stderr.contains("extra"),
         "an absent optional dependency must not be reported: {stderr}"
+    );
+}
+
+/// Every matched dependency is reported once, in a stable order, and a
+/// skipped optional dependency is not reported.
+#[test]
+fn matched_dependencies_are_reported_in_a_stable_order() {
+    let outcome = run_all(&[
+        DirectDependency::new("proptest", "^1.9.0", Resolution::Resolved("1.9.0")),
+        DirectDependency::optional("extra", "^1.0.0", Resolution::Absent),
+        DirectDependency::new("camino", "^1.2.0", Resolution::Resolved("1.2.0")),
+    ]);
+    assert!(
+        outcome.succeeded,
+        "every matched dependency must pass the check: {}",
+        outcome.stderr
+    );
+    let reported: Vec<_> = outcome
+        .stdout
+        .lines()
+        .filter(|line| line.starts_with("dependency-floors: "))
+        .collect();
+    assert_eq!(
+        reported,
+        vec![
+            "dependency-floors: dependencies camino 1.2.0",
+            "dependency-floors: dependencies proptest 1.9.0",
+        ],
+        "the verified floors must be reported in sorted order without the absent optional \
+         dependency"
+    );
+}
+
+/// A failed comparison prints no verified-floor lines.
+#[test]
+fn failed_comparison_prints_no_verified_floors() {
+    let outcome = run_all(&[
+        DirectDependency::new("bytes", "^1.12.1", Resolution::Resolved("1.12.1")),
+        DirectDependency::new("http", "^1.5.0", Resolution::Resolved("1.7.2")),
+    ]);
+    assert!(!outcome.succeeded, "a lifted floor must fail the check");
+    assert!(
+        !outcome.stdout.contains("dependency-floors: dependencies"),
+        "a failed comparison must not report verified floors: {}",
+        outcome.stdout
     );
 }

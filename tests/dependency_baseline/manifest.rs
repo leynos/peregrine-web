@@ -74,12 +74,15 @@ pub(crate) struct DependencyDecl {
     pub(crate) default_features: bool,
     /// Explicitly enabled features.
     pub(crate) features: BTreeSet<String>,
+    /// Whether the declaration carries an explicit `features` key, even when
+    /// the list is empty.
+    pub(crate) sets_features: bool,
 }
 
 impl DependencyDecl {
     /// Whether this declaration customizes features in any way.
     pub(crate) fn customizes_features(&self) -> bool {
-        !self.default_features || !self.features.is_empty()
+        self.sets_features || !self.default_features || !self.features.is_empty()
     }
 }
 
@@ -138,6 +141,8 @@ struct TableForm<'a> {
     default_features: bool,
     /// Explicitly enabled features.
     features: BTreeSet<String>,
+    /// Whether the `features` key is present, even with an empty list.
+    sets_features: bool,
     /// Diagnostics for unreviewed or mistyped keys.
     diagnostics: Vec<Diagnostic>,
 }
@@ -151,6 +156,7 @@ impl<'a> TableForm<'a> {
             is_valid: true,
             default_features: true,
             features: BTreeSet::new(),
+            sets_features: false,
             diagnostics: Vec::new(),
         }
     }
@@ -196,6 +202,7 @@ impl<'a> TableForm<'a> {
     fn read_features(&mut self, value: &toml::Value) {
         if let Some(parsed) = read_features(value) {
             self.features = parsed;
+            self.sets_features = true;
         } else {
             self.is_valid = false;
             self.diagnostics
@@ -231,6 +238,7 @@ impl<'a> TableForm<'a> {
             requirement: requirement.to_owned(),
             default_features: self.default_features,
             features: self.features,
+            sets_features: self.sets_features,
         });
         (declaration, self.diagnostics)
     }
@@ -275,6 +283,7 @@ fn extract_declaration(
             requirement: requirement.clone(),
             default_features: true,
             features: BTreeSet::new(),
+            sets_features: false,
         }),
         toml::Value::Table(mapping) => read_table_form(table, name, mapping, scan),
         other => {

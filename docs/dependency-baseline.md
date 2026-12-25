@@ -62,7 +62,8 @@ record has:
 
 - `purpose`, why the crate is needed;
 - `used-by`, the repository paths that use it, each of which must exist; and
-- `feature-rationale`, present exactly when the declaration sets `features` or
+- `feature-rationale`, present exactly when the declaration carries a
+  `features` key (even an empty `features = []`) or sets
   `default-features = false`.
 
 View the register as Cargo sees it:
@@ -254,8 +255,9 @@ that version type-checks every target and feature.
 `make check-dependency-floors` copies the worktree into
 `target/dependency-floors/tree/` (excluding `.cargo/`), resolves with
 `cargo generate-lockfile -Zdirect-minimal-versions` against the live crates.io
-index, fails if any direct dependency resolves above its floor, and type-checks
-with `--all-targets --all-features --locked`:
+index, prints one `dependency-floors: <table> <crate> <version>` line for each
+verified floor, fails if any direct dependency resolves above its floor, and
+type-checks with `--all-targets --all-features --locked`:
 
 ```plaintext
 $ make check-dependency-floors
@@ -285,6 +287,31 @@ dependency-floors: resolving direct dependencies at their declared floors
       Adding tokio v1.54.1 (available: v1.55.0)
       Adding toml v1.1.3+spec-1.1.0 (available: v1.2.3+spec-1.1.0)
       Adding trybuild v1.0.122 (available: v1.0.128)
+dependency-floors: dependencies async-trait 0.1.92
+dependency-floors: dependencies bytes 1.12.1
+dependency-floors: dependencies http 1.5.0
+dependency-floors: dependencies http-body 1.1.0
+dependency-floors: dependencies http-body-util 0.1.5
+dependency-floors: dependencies thiserror 2.0.21
+dependency-floors: dev-dependencies camino 1.2.0
+dependency-floors: dev-dependencies cap-std 4.0.3
+dependency-floors: dev-dependencies googletest 0.14.4
+dependency-floors: dev-dependencies hyper 1.12.0
+dependency-floors: dev-dependencies hyper-util 0.1.21
+dependency-floors: dev-dependencies insta 1.49.0
+dependency-floors: dev-dependencies mockable 3.0.0
+dependency-floors: dev-dependencies pretty_assertions 1.4.1
+dependency-floors: dev-dependencies proptest 1.9.0
+dependency-floors: dev-dependencies rstest 0.27.0
+dependency-floors: dev-dependencies rstest-bdd 0.6.0
+dependency-floors: dev-dependencies rstest-bdd-macros 0.6.0
+dependency-floors: dev-dependencies semver 1.0.28
+dependency-floors: dev-dependencies serde 1.0.228
+dependency-floors: dev-dependencies serde-saphyr 3.0.0
+dependency-floors: dev-dependencies serde_json 1.0.154
+dependency-floors: dev-dependencies tokio 1.54.1
+dependency-floors: dev-dependencies toml 1.1.3+spec-1.1.0
+dependency-floors: dev-dependencies trybuild 1.0.122
 dependency-floors: type-checking every target and feature at the floors
     Finished `dev` profile [unoptimized] target(s) in 1m 33s
 dependency-floors: every direct dependency type-checks at its declared floor
@@ -355,10 +382,12 @@ Development-dependency narrowing in this revision:
   and was reverted.
 
 `tests/dependency_baseline.rs` requires a `feature-rationale` for every
-declaration that customizes features, so each non-default choice is recorded
-with its purpose. The features roadmap 1.3.1 relies on remain enabled:
-`proptest` `std`; `tokio` `rt`, `rt-multi-thread`, `macros`, `time`, `sync`, and
-`net`; `cap-std` `fs_utf8`; and the `rstest-bdd` step-execution surface.
+declaration that carries a `features` key (including an explicit empty
+`features = []`) or sets `default-features = false`, so each non-default choice
+is recorded with its purpose. The features roadmap 1.3.1 relies on remain
+enabled: `proptest` `std`; `tokio` `rt`, `rt-multi-thread`, `macros`, `time`,
+`sync`, and `net`; `cap-std` `fs_utf8`; and the `rstest-bdd` step-execution
+surface.
 
 ## Known follow-ups
 

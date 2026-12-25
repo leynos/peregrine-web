@@ -538,9 +538,10 @@ Three gates enforce it:
   fails, naming the table, crate, and rule, on a non-caret requirement, an
   unreviewed declaration form or manifest table, a declaration without a
   matching record, a record whose `used-by` path does not exist, a
-  `feature-rationale` that does not match the declaration, or a `[features]`
-  table or `optional` dependency. The crate declares no features; design §11's
-  feature-matrix work comes first if one is ever needed.
+  `feature-rationale` that does not match the declaration (an explicit empty
+  `features = []` needs one), or a `[features]` table or `optional` dependency.
+  The crate declares no features; design §11's feature-matrix work comes first
+  if one is ever needed.
 - `make deny` fetches every platform's packages, checks the local `cargo-deny`
   version against `tools/cargo-deny/VERSION`, and runs
   `cargo deny --offline --locked check licenses bans sources` against
@@ -551,13 +552,14 @@ Three gates enforce it:
   copies the tracked and untracked-but-not-ignored files (excluding `.cargo/`)
   into `target/dependency-floors/tree/`, resolves with
   `cargo generate-lockfile -Zdirect-minimal-versions` against the live
-  crates.io index, fails if any direct dependency resolves above its floor, and
-  type-checks with `--all-targets --all-features --locked`. The scratch tree
-  and build directory can be deleted when no longer needed.
+  crates.io index, fails if any direct dependency resolves above its floor,
+  prints one `dependency-floors: <table> <crate> <version>` line for each
+  verified floor, and type-checks with `--all-targets --all-features --locked`.
+  The scratch tree and build directory can be deleted when no longer needed.
   `tests/dependency_floors.rs` drives the script against a stub Cargo and
   fixture metadata (`tests/support/dependency_floors.rs`) to cover the floor
-  comparison, non-caret and pre-release rejection, and optional or missing
-  dependencies without a network fetch or a real build.
+  comparison and its report, non-caret and pre-release rejection, and optional
+  or missing dependencies without a network fetch or a real build.
 
 ### Admit one dependency
 
