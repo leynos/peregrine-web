@@ -352,6 +352,12 @@ Limits:
   the manifest contract requires `feature-rationale` for an explicit
   `features = []` as well as for `default-features = false` (see
   `Artefacts and notes`).
+- [x] (2026-12-25) Formal-review repairs: the floor script checks Cargo's
+  effective `net.offline`, skips tracked paths deleted from the worktree while
+  copying symlinks, the record checker reports an unreadable manifest root and
+  does not run content checks on an invalid-record placeholder, and the
+  developers' guide, users' guide, contents index, and baseline record were
+  updated for the review findings (see `Artefacts and notes`).
 
 ## Surprises & discoveries
 
@@ -641,10 +647,12 @@ Limits:
   untracked-but-not-ignored files (`git ls-files -co --exclude-standard`),
   excluding `.cargo/`, into a fresh `target/dependency-floors/tree/`, so that
   only the worktree's own Cargo configuration applies; runs
-  `cargo generate-lockfile -Zdirect-minimal-versions` without `--offline`;
-  fails unless every direct dependency resolves to exactly its floor, naming
-  the package that forced any lift (`cargo tree -i`); then runs
-  `cargo check --all-targets --all-features --locked` with
+  `cargo generate-lockfile -Zdirect-minimal-versions` without `--offline`,
+  refusing to run when Cargo's effective `net.offline` is enabled (an explicit
+  `CARGO_NET_OFFLINE=false` is allowed) and skipping a tracked path deleted in
+  the worktree but not staged; fails unless every direct dependency resolves to
+  exactly its floor, naming the package that forced any lift (`cargo tree -i`);
+  then runs `cargo check --all-targets --all-features --locked` with
   `CARGO_TARGET_DIR=target/dependency-floors/build`, which survives between
   runs. CI runs it from `.github/workflows/dependency-floors.yml` on pull
   requests touching `src/**`, `tests/**`, `examples/**`, `Cargo.toml`,
@@ -840,6 +848,18 @@ Limits:
   No `src/` file, runtime dependency, or unplanned functional scope was added,
   and all acceptance evidence is recorded. Recorded for reviewer visibility.
   Date/Author: 2026-12-25, implementation agent.
+- D25. Decision: address the formal-review findings by checking Cargo's
+  effective `net.offline` with
+  `cargo -Zunstable-options config get --format json-value net.offline`
+  (allowing `false`, refusing `true`, and reporting a query failure other than
+  "is not set"), skipping tracked paths absent from the worktree while copying
+  symlinks, treating an invalid record as present but skipping its content
+  checks, and reporting an unreadable manifest root once with its I/O error.
+  Document the runtime-dependency and dependency- feature admission routes and
+  a pinned `cargo install` alternative in the docs. Rationale: each finding was
+  verified against the code; the changes keep one diagnostic per rule, preserve
+  the contract's snapshot output, and answer the contributors' setup paths
+  without widening policy. Date/Author: 2026-12-25, implementation agent.
 - D24. Decision: from the ExecPlan assessment reply, print one
   `dependency-floors: <table> <crate> <version>` line per matched direct
   dependency on success (after the comparison and before the type check,
@@ -1566,11 +1586,11 @@ D8: recreate `target/dependency-floors/tree/` from
 `git ls-files -co --exclude-standard -z` excluding `.cargo/`; run
 `cargo -Zunstable-options config get build.rustflags` there and print it so the
 effective configuration is in the log; resolve with
-`cargo generate-lockfile -Zdirect-minimal-versions`, refusing to run if
-`CARGO_NET_OFFLINE` is set; compare each direct dependency's resolved version
-(from `cargo metadata --format-version 1 --locked`) with its requirement's
-floor and fail, naming the forcing package from `cargo tree -i`, on any
-difference; then type-check with
+`cargo generate-lockfile -Zdirect-minimal-versions`, refusing to run when
+Cargo's effective `net.offline` is enabled; compare each direct dependency's
+resolved version (from `cargo metadata --format-version 1 --locked`) with its
+requirement's floor and fail, naming the forcing package from `cargo tree -i`,
+on any difference; then type-check with
 `CARGO_TARGET_DIR=target/dependency-floors/build`. Add the `.PHONY` Make target
 and the workflow.
 
@@ -1957,6 +1977,37 @@ make check-dependency-floors -> exit 0; 25 verified-floor lines printed,
   including `dev-dependencies camino 1.2.0` and `dev-dependencies proptest 1.9.0`
 ```
 
+Formal-review repair evidence (2026-12-25, after `6d9c5c4`):
+
+```plaintext
+scripts/check-dependency-floors.sh:
+  offline guard uses `cargo -Zunstable-options config get --format json-value
+  net.offline`; false is allowed, true is refused before resolution, and an
+  unreadable configuration is reported with Cargo's message
+  scratch-tree copy skips tracked paths absent from the worktree and keeps
+  symlinks (including broken ones)
+tests/dependency_floors.rs (16 cases): adds
+  explicit_offline_false_is_allowed
+  effective_offline_rejects_the_run_before_resolution
+  unreadable_configuration_fails_with_the_cargo_error
+  deleted_tracked_paths_are_skipped_and_symlinks_are_copied
+tests/dependency_baseline:
+  read_records keeps presence (Valid/Invalid) separate from contents;
+  used_by_diagnostics reports an unreadable root once
+tests/dependency_baseline (58 cases): adds
+  invalid_record_skips_content_checks
+  unreadable_manifest_root_is_reported_distinctly
+docs: docs/contents.md indexes the ExecPlan; docs/developers-guide.md drops
+  the second person, documents the runtime-dependency and dependency-feature
+  routes, and gives a prefix-aware pinned install; docs/users-guide.md wraps
+  and pins the install with cargo-binstall and cargo install alternatives
+Negative controls (scratch edits, reverted):
+  restore the placeholder record -> invalid_record_skips_content_checks fails
+  restore is_ok_and root check     -> unreadable_manifest_root_is_reported_distinctly fails
+  restore env-presence offline guard -> 2 dependency_floors tests fail
+  remove the deletion filter       -> deleted_tracked_paths_are_skipped_and_symlinks_are_copied fails
+```
+
 ## Interfaces and dependencies
 
 New development dependencies: `semver = "1.0.28"` (`MIT OR Apache-2.0`),
@@ -1987,6 +2038,8 @@ pub struct DependencyDecl {
     pub default_features: bool,
     /// Explicitly enabled features.
     pub features: std::collections::BTreeSet<String>,
+    /// Whether the declaration carries an explicit `features` key, even empty.
+    pub sets_features: bool,
 }
 
 pub fn classify_requirement(raw: &str) -> Result<(), RequirementViolation>;
@@ -2019,6 +2072,15 @@ New Make targets: `deny`, `check-dependency-floors`. New files: `deny.toml`,
 `docs/adrs/adr-0008-dependency-and-licence-baseline.md`.
 
 ## Revision note
+
+- 2026-12-25: formal-review repairs. Changed the floor script's offline guard
+  to Cargo's effective `net.offline` and made its scratch copy skip unstaged
+  deletions while preserving symlinks; made the record checker report an
+  unreadable manifest root and skip content checks for invalid records;
+  documented the runtime-dependency and dependency-feature admission routes and
+  a pinned `cargo install` alternative, indexed the ExecPlan, and removed a
+  second-person phrase. Added D25, the repair evidence block, and the progress
+  entry. No approved scope changed.
 
 - 2026-12-25: ExecPlan assessment repairs. The floor script now prints one
   verified-floor line per direct dependency before the type check, matching the

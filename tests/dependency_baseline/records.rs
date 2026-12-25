@@ -175,11 +175,33 @@ fn read_record(
     })
 }
 
+/// A record the manifest declares, whether or not its contents validated.
+///
+/// Presence and validity are separate facts: an invalid record suppresses the
+/// redundant `unrecorded` diagnostic, but content checks that need a valid
+/// record must not run against a placeholder.
+enum RecordEntry {
+    /// The record parsed and passed every field rule.
+    Valid(BaselineRecord),
+    /// The record is present but failed validation; diagnostics were reported.
+    Invalid,
+}
+
+impl RecordEntry {
+    /// Returns the validated record, or `None` when validation failed.
+    fn valid(&self) -> Option<&BaselineRecord> {
+        match self {
+            Self::Valid(record) => Some(record),
+            Self::Invalid => None,
+        }
+    }
+}
+
 /// Reads every record under `[package.metadata.dependency-baseline]`.
 fn read_records(
     manifest: &toml::Table,
     diagnostics: &mut Vec<Diagnostic>,
-) -> BTreeMap<RecordKey, BaselineRecord> {
+) -> BTreeMap<RecordKey, RecordEntry> {
     let mut records = BTreeMap::new();
     let Some(baseline) = manifest
         .get("package")
@@ -215,33 +237,36 @@ fn read_records(
         };
         for (crate_name, value) in entries {
             let record_ref = RecordRef { table, crate_name };
-            let record = read_record(record_ref, value, diagnostics);
-            // A record that failed validation is still recorded as present so
-            // the declaration is not also reported as unrecorded.
-            records
-                .entry((table, crate_name.clone()))
-                .or_insert_with(|| {
-                    record.clone().unwrap_or(BaselineRecord {
-                        purpose: String::new(),
-                        used_by: Vec::new(),
-                        feature_rationale: None,
-                    })
-                });
+            let entry = read_record(record_ref, value, diagnostics)
+                .map_or(RecordEntry::Invalid, RecordEntry::Valid);
+            records.entry((table, crate_name.clone())).or_insert(entry);
         }
     }
     records
 }
 
 /// Verifies that each `used-by` path exists relative to the manifest root.
+///
+/// A root that cannot be opened is reported once under `used-by` rather than
+/// turning every path into a false "does not exist" diagnostic, and the
+/// underlying I/O error is preserved in the detail.
 fn used_by_diagnostics(
     record: RecordRef<'_>,
     paths: &[String],
     root: &Utf8Path,
 ) -> Vec<Diagnostic> {
-    let opened = Dir::open_ambient_dir(root, ambient_authority());
+    let dir = match Dir::open_ambient_dir(root, ambient_authority()) {
+        Ok(dir) => dir,
+        Err(error) => {
+            return vec![record.diagnostic(
+                "used-by",
+                format!("cannot open manifest root `{root}`: {error}"),
+            )];
+        }
+    };
     paths
         .iter()
-        .filter(|path| !opened.as_ref().is_ok_and(|dir| dir.exists(path)))
+        .filter(|path| !dir.exists(path))
         .map(|path| record.diagnostic("used-by", format!("path `{path}` does not exist")))
         .collect()
 }
@@ -254,7 +279,7 @@ fn key_diagnostic(key: &RecordKey, rule: &'static str, detail: &'static str) -> 
 /// Reports declarations with no record and records naming no declaration.
 fn unmatched_diagnostics(
     declared: &BTreeMap<RecordKey, &DependencyDecl>,
-    records: &BTreeMap<RecordKey, BaselineRecord>,
+    records: &BTreeMap<RecordKey, RecordEntry>,
 ) -> Vec<Diagnostic> {
     let unrecorded = declared
         .keys()
@@ -329,10 +354,11 @@ pub(crate) fn record_diagnostics(
         .map(|decl| ((decl.table, decl.name.as_str().to_owned()), decl))
         .collect();
     diagnostics.extend(unmatched_diagnostics(&declared, &records));
-    for (key, record) in &records {
-        if let Some(decl) = declared.get(key) {
-            diagnostics.extend(matched_record_diagnostics(key, decl, record, root));
-        }
+    for (key, entry) in &records {
+        let (Some(decl), Some(record)) = (declared.get(key), entry.valid()) else {
+            continue;
+        };
+        diagnostics.extend(matched_record_diagnostics(key, decl, record, root));
     }
     diagnostics
 }

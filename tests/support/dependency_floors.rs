@@ -29,7 +29,15 @@ const FAKE_CARGO: &str = concat!(
     "#!/bin/sh\n",
     "printf 'cargo:%s\\n' \"$*\" >> \"$FLOORS_TRACE\"\n",
     "case \"$1\" in\n",
-    "  -Zunstable-options) printf '%s\\n' '[\"-Zthreads=8\"]' ;;\n",
+    "  -Zunstable-options)\n",
+    "    case \" $* \" in\n",
+    "      *' net.offline '*) case \"${FLOORS_NET_OFFLINE:-unset}\" in\n",
+    "        unset) printf 'error: config value `net.offline` is not set\\n' >&2; exit 101 ;;\n",
+    "        error) printf 'error: configuration is unreadable\\n' >&2; exit 101 ;;\n",
+    "        *) printf '%s\\n' \"$FLOORS_NET_OFFLINE\" ;;\n",
+    "      esac ;;\n",
+    "      *) printf '%s\\n' '[\"-Zthreads=8\"]' ;;\n",
+    "    esac ;;\n",
     "  generate-lockfile) exit 0 ;;\n",
     "  metadata) cat \"$FLOORS_METADATA\" ;;\n",
     "  tree) printf 'fixture v0.1.0\\n' ;;\n",
@@ -38,11 +46,14 @@ const FAKE_CARGO: &str = concat!(
     "esac\n",
 );
 
-/// Stub Git reporting the fixture manifest as the only tracked file.
+/// Stub Git reporting the fixture manifest and any extra tracked paths.
 const FAKE_GIT: &str = concat!(
     "#!/bin/sh\n",
     "case \"$1\" in\n",
-    "  ls-files) printf 'Cargo.toml\\0' ;;\n",
+    "  ls-files)\n",
+    "    printf 'Cargo.toml\\0'\n",
+    "    for path in ${FLOORS_EXTRA_TRACKED:-}; do printf '%s\\0' \"$path\"; done\n",
+    "    ;;\n",
     "  *) exit 1 ;;\n",
     "esac\n",
 );
@@ -54,6 +65,16 @@ pub(super) enum Resolution {
     Resolved(&'static str),
     /// Absent from the resolved graph; only valid for an optional dependency.
     Absent,
+}
+
+/// Options for a floor-script run beyond the dependency metadata.
+#[derive(Clone, Copy, Default)]
+pub(super) struct RunOptions {
+    /// The value the stub Cargo reports for `net.offline`; `None` reports the
+    /// setting as unset, as Cargo does when no configuration enables it.
+    pub(super) net_offline: Option<&'static str>,
+    /// Extra tracked paths the stub Git lists, space separated.
+    pub(super) extra_tracked: &'static str,
 }
 
 /// One direct dependency the fixture manifest declares.
@@ -219,11 +240,21 @@ impl FloorsFixture {
     }
 
     /// Writes metadata for these dependencies and runs the floor script.
+    pub(super) fn run(&self, dependencies: &[DirectDependency]) -> Read<Output> {
+        self.run_with(dependencies, RunOptions::default())
+    }
+
+    /// Writes metadata and run options for these dependencies and runs the
+    /// floor script.
     ///
     /// The child gets a cleared environment with only the variables the
     /// script and stubs need, so an inherited `BASH_ENV` or Git configuration
     /// cannot put another `git` ahead of the stub.
-    pub(super) fn run(&self, dependencies: &[DirectDependency]) -> Read<Output> {
+    pub(super) fn run_with(
+        &self,
+        dependencies: &[DirectDependency],
+        options: RunOptions,
+    ) -> Read<Output> {
         let source = serde_json::to_string(&metadata(dependencies))?;
         let scratch = self.parent.open_dir(&self.name)?;
         scratch.write("metadata.json", source)?;
@@ -236,9 +267,43 @@ impl FloorsFixture {
             .env("PATH", format!("{}:/usr/bin:/bin", self.bin_path))
             .env("HOME", &self.scratch_path)
             .env("FLOORS_METADATA", self.metadata_path.as_str())
-            .env("FLOORS_TRACE", self.trace_path.as_str());
+            .env("FLOORS_TRACE", self.trace_path.as_str())
+            .env("FLOORS_EXTRA_TRACKED", options.extra_tracked);
+        if let Some(net_offline) = options.net_offline {
+            command.env("FLOORS_NET_OFFLINE", net_offline);
+        }
         let output = command.output()?;
         Ok(output)
+    }
+
+    /// Writes a file into the fixture repository.
+    pub(super) fn write_file(&self, path: &str, contents: &str) -> Read<()> {
+        let scratch = self.parent.open_dir(&self.name)?;
+        scratch.open_dir("repo")?.write(path, contents)?;
+        Ok(())
+    }
+
+    /// Creates a symbolic link in the fixture repository.
+    #[cfg(unix)]
+    pub(super) fn symlink(&self, target: &str, link: &str) -> Read<()> {
+        let scratch = self.parent.open_dir(&self.name)?;
+        scratch.open_dir("repo")?.symlink(target, link)?;
+        Ok(())
+    }
+
+    /// Returns whether a path exists in the copied scratch tree.
+    pub(super) fn tree_path_exists(&self, path: &str) -> Read<bool> {
+        let scratch = self.parent.open_dir(&self.name)?;
+        let tree = scratch.open_dir("repo/target/dependency-floors/tree")?;
+        Ok(tree.exists(path))
+    }
+
+    /// Returns whether a path in the copied scratch tree is a symbolic link.
+    #[cfg(unix)]
+    pub(super) fn tree_path_is_symlink(&self, path: &str) -> Read<bool> {
+        let scratch = self.parent.open_dir(&self.name)?;
+        let tree = scratch.open_dir("repo/target/dependency-floors/tree")?;
+        Ok(tree.symlink_metadata(path)?.is_symlink())
     }
 
     /// Returns the recorded stub Cargo invocations, one per line.

@@ -545,21 +545,26 @@ Three gates enforce it:
 - `make deny` fetches every platform's packages, checks the local `cargo-deny`
   version against `tools/cargo-deny/VERSION`, and runs
   `cargo deny --offline --locked check licenses bans sources` against
-  `deny.toml`. Install the pinned tool with
-  `cargo binstall --no-confirm --locked --root ~/.local cargo-deny@$(cat tools/cargo-deny/VERSION)`;
-  the Makefile puts `$(BUILD_TOOLS_PREFIX)/bin` ahead of the rest of `PATH`.
+  `deny.toml`. Install the pinned tool under the configured
+  `BUILD_TOOLS_PREFIX` (default `~/.local`) with `cargo binstall`, or with the
+  pinned `cargo install` alternative shown in the
+  [users' guide](users-guide.md); the Makefile puts `$(BUILD_TOOLS_PREFIX)/bin`
+  ahead of the rest of `PATH`.
 - `make check-dependency-floors` runs `scripts/check-dependency-floors.sh`. It
-  copies the tracked and untracked-but-not-ignored files (excluding `.cargo/`)
-  into `target/dependency-floors/tree/`, resolves with
-  `cargo generate-lockfile -Zdirect-minimal-versions` against the live
-  crates.io index, fails if any direct dependency resolves above its floor,
-  prints one `dependency-floors: <table> <crate> <version>` line for each
-  verified floor, and type-checks with `--all-targets --all-features --locked`.
-  The scratch tree and build directory can be deleted when no longer needed.
-  `tests/dependency_floors.rs` drives the script against a stub Cargo and
-  fixture metadata (`tests/support/dependency_floors.rs`) to cover the floor
-  comparison and its report, non-caret and pre-release rejection, and optional
-  or missing dependencies without a network fetch or a real build.
+  copies the tracked and untracked-but-not-ignored files present in the
+  worktree (excluding `.cargo/`; a tracked path deleted without staging is
+  skipped), refuses to run when Cargo's effective `net.offline` is enabled, and
+  resolves with `cargo generate-lockfile -Zdirect-minimal-versions` against the
+  live crates.io index. It fails if any direct dependency resolves above its
+  floor, prints one `dependency-floors: <table> <crate> <version>` line for
+  each verified floor, and type-checks with
+  `--all-targets --all-features --locked`. The scratch tree and build directory
+  can be deleted when no longer needed. `tests/dependency_floors.rs` drives the
+  script against a stub Cargo and fixture metadata
+  (`tests/support/dependency_floors.rs`) to cover the floor comparison and its
+  report, the offline guard, worktree copying, non-caret and pre-release
+  rejection, and optional or missing dependencies without a network fetch or a
+  real build.
 
 ### Admit one dependency
 
@@ -590,12 +595,32 @@ A later task can admit one development dependency on its own. The admission of
    licence is already allowed, it passes; add its line to the dated licence
    review in [the dependency baseline](dependency-baseline.md).
 5. Run `make check-dependency-floors` without raising another floor. If the
-   new crate's floor is honest it passes at the version you declared.
+   new crate's floor is honest it passes at the declared version.
 6. Run `make check-fmt`, `make lint`, and `make test`.
 
-A new runtime dependency, a feature on an existing dependency, or a
-non-registry source is not this route; it needs the policy change described
-below.
+### Admit a runtime dependency or a dependency feature
+
+A new runtime dependency uses the same six steps, declared in `[dependencies]`
+with its record under `[package.metadata.dependency-baseline.dependencies]` and
+`used-by` naming the `src/` path that uses it. When the crate selects a
+dependency family that design §12 leaves unselected (routing, serialization,
+instrumentation, or transport), record that design decision in an Architectural
+Decision Record (ADR) before the mechanical steps; the gates then enforce the
+same caret, licence, floor, and register rules. A runtime floor found dishonest
+is escalated under ADR 008 rather than raised automatically.
+
+A feature on an existing dependency is added only when the gate or library code
+needs it. Declare the feature (or `default-features = false`) and write or
+update the record's `feature-rationale`; the contract requires a non-empty
+rationale whenever the declaration carries a `features` key, even
+`features = []`, or disables defaults. Then run `make deny` and
+`make check-dependency-floors`, because an enabled dependency feature can pull
+new packages into the lockfile. A new Cargo feature on this crate itself, an
+`optional = true` dependency, or a `[features]` table is not this route: design
+§11 requires the feature-matrix work first, with an ADR naming the supported
+build combinations.
+
+A non-registry source follows the exception in the next section.
 
 ### Non-registry source exception
 

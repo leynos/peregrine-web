@@ -30,9 +30,21 @@ note() {
 
 # Minimal resolution needs the live registry index: it must see every release
 # to choose the lowest one. Refuse rather than resolving against a stale cache
-# and reporting a misleading floor.
-if [ -n "${CARGO_NET_OFFLINE:-}" ]; then
-  fail 'CARGO_NET_OFFLINE is set; unset it so minimal versions resolve against the live index'
+# and reporting a misleading floor. `cargo config get` reports Cargo's
+# effective `net.offline`, so an explicit `CARGO_NET_OFFLINE=false` is allowed
+# while `net.offline = true` in inherited configuration is refused.
+mkdir -p -- "$floors_root"
+offline_stderr="$floors_root/net-offline.err"
+if effective_offline=$(
+  cd -- "$repo_root"
+  "$CARGO" -Zunstable-options config get --format json-value net.offline 2>"$offline_stderr"
+); then
+  if [ "$effective_offline" = true ]; then
+    fail 'Cargo net.offline is enabled; unset CARGO_NET_OFFLINE and net.offline so minimal versions resolve against the live index'
+  fi
+elif ! grep -q 'is not set' "$offline_stderr"; then
+  cat -- "$offline_stderr" >&2
+  fail 'cannot determine Cargo net.offline; Cargo could not report its configuration'
 fi
 
 # Recreate the scratch tree from everything Git would commit or leave
@@ -45,6 +57,14 @@ mkdir -p -- "$tree_dir"
   cd -- "$repo_root"
   git ls-files -co --exclude-standard -z |
     grep -zv '^\.cargo/' |
+    while IFS= read -r -d '' path; do
+      # A tracked file deleted or renamed in the worktree but not staged is
+      # still listed by `git ls-files -c`; skip it so tar does not fail on a
+      # path that no longer exists. Symlinks, including broken ones, stay.
+      if [ -e "$path" ] || [ -L "$path" ]; then
+        printf '%s\0' "$path"
+      fi
+    done |
     tar --null -T - -cf - |
     tar -xf - -C "$tree_dir"
 )

@@ -252,8 +252,10 @@ Every direct requirement is a single full caret comparator
 (`^major.minor.patch` or the equivalent bare `major.minor.patch`) with no
 pre-release. A floor is honest when resolving the direct dependency at exactly
 that version type-checks every target and feature.
-`make check-dependency-floors` copies the worktree into
-`target/dependency-floors/tree/` (excluding `.cargo/`), resolves with
+`make check-dependency-floors` copies the tracked and untracked-but-not-ignored
+files present in the worktree into `target/dependency-floors/tree/` (excluding
+`.cargo/`, and skipping a tracked path deleted without staging), refuses to run
+when Cargo's effective `net.offline` is enabled, resolves with
 `cargo generate-lockfile -Zdirect-minimal-versions` against the live crates.io
 index, prints one `dependency-floors: <table> <crate> <version>` line for each
 verified floor, fails if any direct dependency resolves above its floor, and

@@ -1,20 +1,24 @@
 //! Table cases for the records module.
 
-use camino::Utf8Path;
+use camino::{Utf8Path, Utf8PathBuf};
 use rstest::rstest;
 
 use super::record_diagnostics;
 use crate::manifest::{parse_manifest, scan_manifest};
 
-/// Runs record checking over a fixture manifest rooted at the repository.
-fn diagnostics(source: &str) -> Vec<String> {
+/// Runs record checking over a fixture manifest rooted at `root`.
+fn diagnostics_with_root(source: &str, root: &Utf8Path) -> Vec<String> {
     let manifest = parse_manifest("fixture.toml", source).expect("fixture must parse");
     let scan = scan_manifest(&manifest);
-    let root = Utf8Path::new(env!("CARGO_MANIFEST_DIR"));
     record_diagnostics(&manifest, &scan.declarations, root)
         .iter()
         .map(ToString::to_string)
         .collect()
+}
+
+/// Runs record checking over a fixture manifest rooted at the repository.
+fn diagnostics(source: &str) -> Vec<String> {
+    diagnostics_with_root(source, Utf8Path::new(env!("CARGO_MANIFEST_DIR")))
 }
 
 /// A matching record passes.
@@ -97,5 +101,81 @@ fn record_violations_name_crate_and_rule(#[case] body: &str, #[case] expected: &
     assert!(
         found.iter().any(|line| line.starts_with(expected)),
         "expected a diagnostic starting {expected:?}: {found:?}"
+    );
+}
+
+/// An invalid record reports its own field error and does not also receive a
+/// feature-rationale diagnostic based on the discarded contents.
+#[test]
+fn invalid_record_skips_content_checks() {
+    let source = concat!(
+        "[package]\n",
+        "name = \"fixture\"\n",
+        "[dependencies]\n",
+        "bytes = { version = \"1.12.1\", default-features = false }\n",
+        "[package.metadata.dependency-baseline.dependencies.bytes]\n",
+        "purpose = \"\"\n",
+        "used-by = [\"src\"]\n",
+        "feature-rationale = \"Defaults are unused.\"\n",
+    );
+    let found = diagnostics(source);
+    assert!(
+        found
+            .iter()
+            .any(|line| line.starts_with("dependencies.bytes: record:")),
+        "the empty purpose must be reported: {found:?}"
+    );
+    assert!(
+        !found
+            .iter()
+            .any(|line| line.starts_with("dependencies.bytes: feature-rationale:")),
+        "an invalid record must not produce a feature-rationale diagnostic: {found:?}"
+    );
+    assert!(
+        !found
+            .iter()
+            .any(|line| line.starts_with("dependencies.bytes: unrecorded:")),
+        "a present invalid record must still suppress the unrecorded diagnostic: {found:?}"
+    );
+}
+
+/// A manifest root that cannot be opened is reported once, with the I/O
+/// error, instead of turning every `used-by` path into a missing path.
+#[test]
+fn unreadable_manifest_root_is_reported_distinctly() {
+    let root = Utf8PathBuf::from(format!(
+        "{}/no-such-dependency-baseline-root",
+        env!("CARGO_MANIFEST_DIR")
+    ));
+    assert!(
+        !root.exists(),
+        "the fixture root must not exist: {}",
+        root.as_str()
+    );
+    let source = concat!(
+        "[package]\n",
+        "name = \"fixture\"\n",
+        "[dependencies]\n",
+        "bytes = \"1.12.1\"\n",
+        "[package.metadata.dependency-baseline.dependencies.bytes]\n",
+        "purpose = \"Bytes.\"\n",
+        "used-by = [\"src\", \"tests\"]\n",
+    );
+    let found = diagnostics_with_root(source, &root);
+    assert_eq!(
+        found.len(),
+        1,
+        "an unreadable root must produce one diagnostic, not one per path: {found:?}"
+    );
+    let only = found
+        .first()
+        .expect("the unreadable root must produce one diagnostic");
+    assert!(
+        only.starts_with("dependencies.bytes: used-by: cannot open manifest root"),
+        "the diagnostic must name the root failure: {found:?}"
+    );
+    assert!(
+        !only.contains("does not exist"),
+        "the diagnostic must not claim a path is missing: {found:?}"
     );
 }

@@ -65,6 +65,9 @@ documentation set.
 - [Resource-policy and ownership spike plan](execplans/1-1-3-compile-resource-policy-and-async-ownership-spike.md)
   defines the compilation, body-adapter, and async ownership evidence for
   roadmap task 1.1.3.
+- [Dependency-baseline plan](execplans/1-2-1-minimal-dependency-and-feature-baseline.md)
+  records the in-manifest register, licence gate, caret-floor check, and
+  feature-narrowing evidence for roadmap task 1.2.1.
 - [Resource-policy and ownership spike evidence](resource-policy-ownership-spike.md)
   records the pinned compiler posture, the compile witnesses, and the limits of
   what the spike establishes.

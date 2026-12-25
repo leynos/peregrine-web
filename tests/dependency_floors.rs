@@ -9,8 +9,10 @@
 #[path = "support/dependency_floors.rs"]
 mod support;
 
+use std::process::Output;
+
 use rstest::rstest;
-use support::{DirectDependency, FloorsFixture, Resolution};
+use support::{DirectDependency, FloorsFixture, Resolution, RunOptions};
 
 /// The result of running the floor script over a fixture.
 struct Outcome {
@@ -24,18 +26,32 @@ struct Outcome {
     trace: String,
 }
 
-/// Runs the script over a set of dependencies and collects its outcome.
-fn run_all(dependencies: &[DirectDependency]) -> Outcome {
-    let fixture = FloorsFixture::new().expect("create a dependency-floor fixture");
-    let output = fixture
-        .run(dependencies)
-        .expect("run the dependency-floor script");
+/// Collects the fixture's outcome from one completed script run.
+fn collect(fixture: &FloorsFixture, output: &Output) -> Outcome {
     Outcome {
         succeeded: output.status.success(),
         stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         trace: fixture.trace().expect("read the Cargo invocation trace"),
     }
+}
+
+/// Runs the script over a set of dependencies and collects its outcome.
+fn run_all(dependencies: &[DirectDependency]) -> Outcome {
+    let fixture = FloorsFixture::new().expect("create a dependency-floor fixture");
+    let output = fixture
+        .run(dependencies)
+        .expect("run the dependency-floor script");
+    collect(&fixture, &output)
+}
+
+/// Runs the script with explicit run options and collects its outcome.
+fn run_with(dependencies: &[DirectDependency], options: RunOptions) -> Outcome {
+    let fixture = FloorsFixture::new().expect("create a dependency-floor fixture");
+    let output = fixture
+        .run_with(dependencies, options)
+        .expect("run the dependency-floor script");
+    collect(&fixture, &output)
 }
 
 /// Runs the script over one dependency and collects its outcome.
@@ -225,5 +241,148 @@ fn failed_comparison_prints_no_verified_floors() {
         !outcome.stdout.contains("dependency-floors: dependencies"),
         "a failed comparison must not report verified floors: {}",
         outcome.stdout
+    );
+}
+
+/// Explicitly disabled offline mode still resolves against the live index.
+#[test]
+fn explicit_offline_false_is_allowed() {
+    let outcome = run_with(
+        &[DirectDependency::new(
+            "bytes",
+            "^1.12.1",
+            Resolution::Resolved("1.12.1"),
+        )],
+        RunOptions {
+            net_offline: Some("false"),
+            ..RunOptions::default()
+        },
+    );
+    assert!(
+        outcome.succeeded,
+        "an explicit offline=false must be allowed: {}",
+        outcome.stderr
+    );
+    assert!(
+        outcome
+            .trace
+            .contains("cargo:generate-lockfile -Zdirect-minimal-versions"),
+        "an allowed run must still resolve: {}",
+        outcome.trace
+    );
+}
+
+/// An effective offline setting is refused before resolution.
+#[test]
+fn effective_offline_rejects_the_run_before_resolution() {
+    let outcome = run_with(
+        &[DirectDependency::new(
+            "bytes",
+            "^1.12.1",
+            Resolution::Resolved("1.12.1"),
+        )],
+        RunOptions {
+            net_offline: Some("true"),
+            ..RunOptions::default()
+        },
+    );
+    assert!(
+        !outcome.succeeded,
+        "Cargo net.offline = true must fail the check"
+    );
+    assert!(
+        outcome.stderr.contains("Cargo net.offline is enabled"),
+        "the diagnostic must name the offline setting: {}",
+        outcome.stderr
+    );
+    assert!(
+        !outcome.trace.contains("cargo:generate-lockfile"),
+        "an offline refusal must stop before resolution: {}",
+        outcome.trace
+    );
+}
+
+/// A Cargo configuration failure is reported rather than treated as unset.
+#[test]
+fn unreadable_configuration_fails_with_the_cargo_error() {
+    let outcome = run_with(
+        &[DirectDependency::new(
+            "bytes",
+            "^1.12.1",
+            Resolution::Resolved("1.12.1"),
+        )],
+        RunOptions {
+            net_offline: Some("error"),
+            ..RunOptions::default()
+        },
+    );
+    assert!(!outcome.succeeded, "an unreadable configuration must fail");
+    assert!(
+        outcome
+            .stderr
+            .contains("cannot determine Cargo net.offline"),
+        "the diagnostic must name the failed query: {}",
+        outcome.stderr
+    );
+    assert!(
+        outcome.stderr.contains("configuration is unreadable"),
+        "Cargo's own error must be preserved: {}",
+        outcome.stderr
+    );
+    assert!(
+        !outcome.trace.contains("cargo:generate-lockfile"),
+        "a failed query must stop before resolution: {}",
+        outcome.trace
+    );
+}
+
+/// Tracked paths deleted from the worktree are skipped while symlinks are
+/// copied into the scratch tree.
+#[cfg(unix)]
+#[test]
+fn deleted_tracked_paths_are_skipped_and_symlinks_are_copied() {
+    let fixture = FloorsFixture::new().expect("create a dependency-floor fixture");
+    fixture
+        .write_file("kept.txt", "kept\n")
+        .expect("write a tracked file");
+    fixture
+        .symlink("kept.txt", "link.txt")
+        .expect("create a tracked symlink");
+    let output = fixture
+        .run_with(
+            &[DirectDependency::new(
+                "bytes",
+                "^1.12.1",
+                Resolution::Resolved("1.12.1"),
+            )],
+            RunOptions {
+                extra_tracked: "kept.txt link.txt deleted.txt",
+                ..RunOptions::default()
+            },
+        )
+        .expect("run the dependency-floor script");
+    let outcome = collect(&fixture, &output);
+    assert!(
+        outcome.succeeded,
+        "a deleted tracked path must not fail the copy: {}",
+        outcome.stderr
+    );
+    assert!(
+        fixture
+            .tree_path_exists("kept.txt")
+            .expect("inspect the scratch tree"),
+        "existing tracked files must be copied"
+    );
+    assert!(
+        fixture
+            .tree_path_is_symlink("link.txt")
+            .expect("inspect the scratch tree"),
+        "tracked symlinks must be copied as symlinks"
+    );
+    assert!(
+        !fixture
+            .tree_path_exists("deleted.txt")
+            .expect("inspect the scratch tree"),
+        "absent tracked paths must not appear in the scratch tree"
     );
 }

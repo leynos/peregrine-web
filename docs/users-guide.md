@@ -41,11 +41,25 @@ The supported baseline is the toolchain pinned in `rust-toolchain.toml` on a
 native `x86_64-unknown-linux-gnu` host, with the committed `Cargo.lock`,
 building every target with all features. This states what the gates verify
 rather than a support commitment; `Cargo.toml` declares no `rust-version`.
-`make deny` needs `cargo-deny` at the version in `tools/cargo-deny/VERSION`;
-install it with
-`cargo binstall --no-confirm --locked --root ~/.local cargo-deny@$(cat tools/cargo-deny/VERSION)`.
-`make check-dependency-floors` resolves against the live crates.io index and
-is not a required check; `make check-fmt`, `make lint`, and `make test` pass on
+`make deny` needs `cargo-deny` at the version in `tools/cargo-deny/VERSION`.
+Install it under the configured build-tools prefix (`BUILD_TOOLS_PREFIX`,
+default `~/.local`) with `cargo binstall`; when `cargo-binstall` is not
+installed, use the pinned `cargo install` command instead:
+
+```sh
+cargo binstall --no-confirm --locked \
+  --root "${BUILD_TOOLS_PREFIX:-$HOME/.local}" \
+  "cargo-deny@$(cat tools/cargo-deny/VERSION)"
+```
+
+```sh
+cargo install --locked \
+  --root "${BUILD_TOOLS_PREFIX:-$HOME/.local}" \
+  --version "=$(cat tools/cargo-deny/VERSION)" cargo-deny
+```
+
+`make check-dependency-floors` resolves against the live crates.io index and is
+not a required check; `make check-fmt`, `make lint`, and `make test` pass on
 the supported baseline. The [dependency baseline](dependency-baseline.md)
 records the dated licence review and floor evidence, and the
 [developers' guide](developers-guide.md#dependency-baseline) explains admission
