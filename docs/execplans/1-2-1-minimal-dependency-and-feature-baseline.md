@@ -315,7 +315,8 @@ Limits:
   first as `ee6e4c2`, so `insta` 1.49.0 is already declared on `main` and the
   "PR #55 merges first" branch of D16 applies. `adr-0009` exists and no
   `adr-0008` does.
-- [ ] `EP-M0` Baseline gates recorded on the unchanged base.
+- [x] (2026-12-25) `EP-M0` Baseline gates recorded: `check-fmt`, `lint`, and
+  `test` pass on `6816528` (see `Artefacts and notes`).
 - [ ] `EP-M1` Manifest contract and in-manifest register.
 - [ ] `EP-M2` Licence, source, and ban gate.
 - [ ] `EP-M3` Caret-floor compatibility check.
@@ -327,19 +328,19 @@ Limits:
 - Observation (2026-12-25, `EP-M0`): the prerequisite #101 merged as `9cad743`
   and PR #55 (1.3.1) merged first as `ee6e4c2`. `main` at `c2a53ce` declares
   `insta = { version = "1.49.0", default-features = false }` and has
-  `docs/adrs/adr-0009-resource-service-storage.md`, with no `adr-0008` file. The
-  "PR #55 merges first" branch of D16 applies: this task adds only
+  `docs/adrs/adr-0009-resource-service-storage.md`, with no `adr-0008` file.
+  The "PR #55 merges first" branch of D16 applies: this task adds only
   `semver = "1.0.28"`, writes the final `insta` record naming both tests, and
   includes `insta` and `similar` in the licence review and `insta` in the
   floors evidence (copying the 1.3.1 ledger's facts where available).
 - Observation (2026-12-25, `EP-M0`): `main` moved from `b658af5` to `c2a53ce`
   while this plan awaited approval. New commits: `ee6e4c2` (1.3.1, adds the
-  service-injection specimen, `insta`, ADR 009, and its tests),
-  `9cad743` (#101, serde-saphyr), `c20ef27` (#110, removes the homepage key),
-  `80323c9` (#103, weekly toolchain updates), `5e00b6e` (#116, Concordat
-  enrolment), `16bfa63` (#117, prohibits cold builds and online Cargo installs
-  in tests), and `c2a53ce` (#119, scheduled-failure issue reports). `Cargo.toml`
-  now has 25 direct dependencies (6 runtime, 19 development including `insta`);
+  service-injection specimen, `insta`, ADR 009, and its tests), `9cad743`
+  (#101, serde-saphyr), `c20ef27` (#110, removes the homepage key), `80323c9`
+  (#103, weekly toolchain updates), `5e00b6e` (#116, Concordat enrolment),
+  `16bfa63` (#117, prohibits cold builds and online Cargo installs in tests),
+  and `c2a53ce` (#119, scheduled-failure issue reports). `Cargo.toml` now has
+  25 direct dependencies (6 runtime, 19 development including `insta`);
   `Cargo.lock` resolves 236 non-root packages. The R4 contract owners are
   unchanged in shape, so the planned updates still apply.
 - Observation (2026-12-25, `EP-M0`): the host no longer has `cargo-deny`
@@ -667,6 +668,15 @@ Limits:
   note; revised 2026-12-11 because this task now uses `insta` too, which
   changes the agreed `purpose` and `used-by` strings. The 1.3.1 plan must
   mirror this change.
+- D17. Decision: `make deny` runs `cargo-deny` through
+  `PATH="$(USER_BIN_PATH):$(PATH)"`, the same precedence `lint-whitaker` uses,
+  and the version preflight compares against `tools/cargo-deny/VERSION`. On the
+  development host `~/.cargo/bin` holds 0.22.1 while `~/.local/bin` holds the
+  pinned 0.20.2 installed from CI's recipe; prefixing `USER_BIN_PATH` lets the
+  Make target and the hosted `cargo binstall` step agree on one version without
+  moving system-wide binaries. Rationale: R7 asks for one version source; the
+  local drift observation showed a bare `cargo deny` would otherwise pick an
+  unpinned 0.22.1. Date/Author: 2026-12-25, implementation agent.
 
 No question is open. Closed questions:
 
@@ -1580,6 +1590,27 @@ $ make check-fmt                           -> "33 files left unchanged.", exit 0
 ```
 
 Implementation evidence is appended per milestone below.
+
+`EP-M0` baseline evidence (2026-12-25, candidate `6816528`, unchanged main
+`c2a53ce` plus this plan):
+
+```plaintext
+$ make check-fmt   -> exit 0, "37 files left unchanged." after re-wrapping this plan
+$ make lint        -> exit 0, 317 s (yamllint, actionlint, doc, Clippy, Whitaker)
+$ make test        -> exit 0, 325 s, nextest 387/387 passed (1 skipped), 26 doctests
+```
+
+The only failure found was `mdtablefix` re-wrapping this plan, a formatting
+artifact of the plan edit, fixed before committing; `make lint` and `make test`
+passed on the same candidate. Logs:
+`/tmp/{check-fmt,lint,test}-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline.out`.
+The host now has `cargo-deny` 0.20.2 installed in `~/.local/bin` from the CI
+pinning recipe
+(`cargo binstall --no-confirm --locked --root ~/.local cargo-deny@0.20.2`),
+which supersedes the earlier drift observation: the Make target must find this
+version ahead of `~/.cargo/bin`'s 0.22.1, which is achieved by putting
+`$(USER_BIN_PATH)` first in the preflight PATH exactly as `lint-whitaker` does
+(D17).
 
 ## Interfaces and dependencies
 
