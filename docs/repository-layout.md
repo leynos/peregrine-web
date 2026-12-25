@@ -18,12 +18,13 @@ compact and omits build output such as `target/`.
 │   └── workflows/
 │       ├── act-validation.yml
 │       ├── ci.yml
-│       ├── mutation-testing.yml
+│       ├── dependency-floors.yml
+│       └── mutation-testing.yml
 
 ├── docs/
 │   ├── contents.md
+│   ├── dependency-baseline.md
 │   ├── developers-guide.md
-
 │   ├── repository-layout.md
 │   ├── users-guide.md
 │   └── ...
@@ -52,10 +53,24 @@ compact and omits build output such as `target/`.
 ├── scripts/
 │   ├── build-tools-common.sh
 │   ├── check-build-tools.sh
+│   ├── check-dependency-floors.sh
 │   ├── install-build-tools.sh
 │   └── native-clang-linker.sh
 ├── tests/
+│   ├── dependency_baseline/
+│   │   ├── snapshots/
+│   │   │   └── dependency_baseline__snapshot__combined_diagnostics.snap
+│   │   ├── bdd.rs
+│   │   ├── manifest.rs
+│   │   ├── manifest_cases.rs
+│   │   ├── property.rs
+│   │   ├── records.rs
+│   │   ├── records_cases.rs
+│   │   ├── report.rs
+│   │   ├── requirement.rs
+│   │   └── snapshot.rs
 │   ├── features/
+│   │   ├── dependency_baseline.feature
 │   │   ├── resource_policy_spike.feature
 │   │   └── service_injection.feature
 │   ├── snapshots/
@@ -79,6 +94,7 @@ compact and omits build output such as `target/`.
 │   │   └── service_injection/
 │   ├── body_adapter_property.rs
 │   ├── body_adapter_spike.rs
+│   ├── dependency_baseline.rs
 │   ├── network_body_spike.rs
 │   ├── ownership_contract.rs
 │   ├── resource_policy_cancellation.rs
@@ -97,6 +113,8 @@ compact and omits build output such as `target/`.
 │   ├── spike_fixture_bounds.rs
 │   └── stub.rs
 ├── tools/
+│   ├── cargo-deny/
+│   │   └── VERSION
 │   └── mold/
 │       ├── SHA256SUMS
 │       └── VERSION
@@ -107,6 +125,7 @@ compact and omits build output such as `target/`.
 ├── README.md
 ├── clippy.toml
 ├── codecov.yml
+├── deny.toml
 └── rust-toolchain.toml
 ```
 
@@ -120,6 +139,9 @@ compact and omits build output such as `target/`.
   workflow and command contract tests in the hosted `build-test` gate.
 - `.github/workflows/ci.yml`: Runs the generated project's continuous
   integration checks.
+- `.github/workflows/dependency-floors.yml`: Runs `make check-dependency-floors`
+  on pull requests touching code or the manifest, weekly, and on dispatch. It
+  is not a required check.
 - `.github/workflows/mutation-testing.yml`: Runs scheduled mutation testing
   through the shared `mutation-cargo` reusable workflow.
 
@@ -132,6 +154,9 @@ compact and omits build output such as `target/`.
   documentation files are added, renamed, or removed.
 - `docs/terms-of-reference.md`: Records the product problem, intended users,
   scope, evidence, and open questions.
+- `docs/dependency-baseline.md`: Records the supported baseline, the dated
+  licence review, the caret-floor evidence, and the feature posture of the
+  direct and resolved dependency graph.
 - `docs/peregrine-design.md`: Describes the proposed framework architecture
   and contracts, distinguished from the generated implementation.
 - `docs/polonius-ownership-experiment.md`: Contains paired API examples,
@@ -171,6 +196,10 @@ compact and omits build output such as `target/`.
   the install and prerequisite checks used by the Makefile.
 - `scripts/native-clang-linker.sh`: Gives Clang the pinned `mold` directory
   before its system linker search path for native x86_64 GNU Linux Cargo builds.
+- `scripts/check-dependency-floors.sh`: Copies the worktree to a scratch tree
+  under `target/dependency-floors/`, resolves direct dependencies at their
+  caret floors with `-Zdirect-minimal-versions`, and type-checks every target
+  there. `make check-dependency-floors` runs it.
 
 - `tests/`: Holds integration and behavioural tests that exercise public
   behaviour.
@@ -185,9 +214,16 @@ compact and omits build output such as `target/`.
   fixtures, case generators, and the independent oracle for the
   service-injection checks.
 - `tests/features/`: Gherkin feature files bound to `rstest-bdd` scenarios.
+- `tests/dependency_baseline/`: Child modules of `tests/dependency_baseline.rs`
+  that hold the requirement classifier, manifest extraction, record comparison,
+  property, sorted report, snapshot, and BDD bindings for the dependency
+  baseline. They belong to that binary and are not shared support; see the
+  developers' guide's reuse policy.
 - `tests/stub.rs`: Keeps the generated test directory valid until real tests
   replace it.
 - `tools/mold/`: Pins the supported `mold` release and archive checksums.
+- `tools/cargo-deny/`: Pins the `cargo-deny` version that `make deny` and the
+  hosted CI installer both read.
 - `AGENTS.md`: Provides repository-specific working instructions for agents and
   contributors.
 - `Cargo.toml`: Defines package metadata, dependencies, lint policy, and Cargo
@@ -200,6 +236,10 @@ compact and omits build output such as `target/`.
 - `clippy.toml`: Configures Clippy lint behaviour that is not expressed
   directly in `Cargo.toml`.
 - `codecov.yml`: Configures coverage reporting behaviour.
+- `deny.toml`: Configures `cargo-deny`: the licence allow-list, the ban on
+  wildcard requirements and unknown registries or Git sources, and the
+  all-features graph. It never enables the advisories check, which stays with
+  `make audit`.
 - `rust-toolchain.toml`: Pins the Rust toolchain channel and required
   components.
 

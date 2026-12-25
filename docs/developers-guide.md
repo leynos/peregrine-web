@@ -524,6 +524,153 @@ caller's environment) and carries no `terminate-after`. Such a run still pays
 for the delegated warm-up inside `global-timeout`; that is the remaining limit,
 and `make test` is not exposed to it.
 
+## Dependency baseline
+
+[ADR 008](adrs/adr-0008-dependency-and-licence-baseline.md) records the
+dependency-admission policy, and
+[the dependency baseline](dependency-baseline.md) is its living register: the
+supported baseline, the dated licence review, the caret-floor evidence, and the
+feature posture. This section is the operating manual for that policy.
+
+Three gates enforce it:
+
+- `make test` runs `tests/dependency_baseline.rs`, which reads `Cargo.toml` and
+  fails, naming the table, crate, and rule, on a non-caret requirement, an
+  unreviewed declaration form or manifest table, a declaration without a
+  matching record, a record whose `used-by` path does not exist, a
+  `feature-rationale` that does not match the declaration, or a `[features]`
+  table or `optional` dependency. The crate declares no features; design §11's
+  feature-matrix work comes first if one is ever needed.
+- `make deny` fetches every platform's packages, checks the local `cargo-deny`
+  version against `tools/cargo-deny/VERSION`, and runs
+  `cargo deny --offline --locked check licenses bans sources` against
+  `deny.toml`. Install the pinned tool with
+  `cargo binstall --no-confirm --locked --root ~/.local cargo-deny@$(cat tools/cargo-deny/VERSION)`;
+  the Makefile puts `$(BUILD_TOOLS_PREFIX)/bin` ahead of the rest of `PATH`.
+- `make check-dependency-floors` runs `scripts/check-dependency-floors.sh`. It
+  copies the tracked and untracked-but-not-ignored files (excluding `.cargo/`)
+  into `target/dependency-floors/tree/`, resolves with
+  `cargo generate-lockfile -Zdirect-minimal-versions` against the live
+  crates.io index, fails if any direct dependency resolves above its floor, and
+  type-checks with `--all-targets --all-features --locked`. The scratch tree
+  and build directory can be deleted when no longer needed.
+
+### Admit one dependency
+
+A later task can admit one development dependency on its own. The admission of
+`insta` 1.49.0 is the worked example:
+
+1. Check that crates.io publishes a version whose licence and features fit the
+   allow-list, then declare it with a full caret requirement and the smallest
+   feature set that compiles:
+
+   ```toml
+   insta = { version = "1.49.0", default-features = false }
+   ```
+
+2. Write its record in `Cargo.toml` beside the other records, with every path
+   in `used-by` existing in the tree:
+
+   ```toml
+   [package.metadata.dependency-baseline.dev-dependencies.insta]
+   purpose = "snapshots of the dependency-baseline report and the E1 service-injection outcome table"
+   used-by = ["tests/dependency_baseline.rs", "tests/service_injection.rs"]
+   feature-rationale = "default colour-output feature unused; plain-text snapshots only"
+   ```
+
+3. Update the lockfile with `cargo update --workspace` (or the `cargo` command
+   that added the package) and review `git diff Cargo.lock`.
+4. Run `make deny` without widening the allow-list. When the new package's
+   licence is already allowed, it passes; add its line to the dated licence
+   review in [the dependency baseline](dependency-baseline.md).
+5. Run `make check-dependency-floors` without raising another floor. If the
+   new crate's floor is honest it passes at the version you declared.
+6. Run `make check-fmt`, `make lint`, and `make test`.
+
+A new runtime dependency, a feature on an existing dependency, or a
+non-registry source is not this route; it needs the policy change described
+below.
+
+### Non-registry source exception
+
+All direct dependencies come from crates.io. `deny.toml` denies unknown
+registries and Git sources, and the manifest contract accepts only the keys
+`version`, `features`, and `default-features` (it rejects `optional` under the
+feature rule and any other key under the form rule). Admitting a crate from
+another registry or a Git source is therefore a reviewed policy change: a
+contributor amends ADR 008 to name the source and explain why crates.io is
+unsuitable, updates the contract's reviewed-key list and `deny.toml`'s
+`[sources]` table in the same change, and records the crate like any other.
+Roadmap task 1.2.2 uses this route if `vstd` is not on crates.io.
+
+### Triage a licence failure
+
+When `make deny` fails on a Dependabot pull request because a new transitive
+package carries a licence outside the allow-list:
+
+1. Read the failing package and expression from the `make deny` output. If the
+   package offers an allowed branch (for example `MIT OR Apache-2.0`), the
+   failure is not a licence problem; check the expression spelling.
+2. If the licence is permissive and ISC-compatible and the package is
+   appropriate for the graph, open a review change on `main` that adds the
+   identifier to `[licenses].allow` in `deny.toml`. Do not edit the Dependabot
+   branch.
+3. Comment `@dependabot rebase` on the pull request so it picks up the new
+   allow-list, then confirm `make deny` passes there.
+4. If the licence is copyleft or unknown, or the package is not appropriate,
+   do not widen the list. Pin or replace the dependency, or close the update
+   with the reason recorded.
+
+A routine grouped update should never need a new identifier for a package that
+already offers an allowed branch; the allow-list is pre-approved for exactly
+that reason.
+
+### Triage a floors failure
+
+`make check-dependency-floors` resolves against the live crates.io index, so a
+new upstream release or a yanked floor can fail it without a repository change.
+The maintainer (`leynos`) triages it:
+
+1. Read the `dependency-floors:` diagnostic. It names the direct dependency
+   whose resolution is above its floor, or Cargo's conflict names the forcing
+   package.
+2. If the failure is a new transitive release requiring a newer direct
+   version, or the old floor was yanked, decide whether the floor should move.
+   A development floor is raised to the lowest passing version in a reviewed
+   change, with the reason recorded in the crate's `purpose` only if relevant,
+   in the baseline record, and in the change description. A runtime floor that
+   fails is escalated under the policy in ADR 008.
+3. If the floor is still honest and an external release changed transitive
+   resolution, note the forcing package on the pull request and rerun.
+4. Confirm the result with `make check-dependency-floors` and record any raise
+   in [the dependency baseline](dependency-baseline.md).
+
+The floors job in `.github/workflows/dependency-floors.yml` is not a required
+check; it runs on pull requests touching code or the manifest, weekly, and on
+dispatch.
+
+### Bump `cargo-deny`
+
+The `cargo-deny` version is pinned once in `tools/cargo-deny/VERSION`. Bump it
+in its own reviewed change: edit the pin, update the licence listing in
+[the dependency baseline](dependency-baseline.md) if the tool's classification
+changed, install the new version locally, and run `make deny`. `make deny`
+fails with `build-tools: cargo-deny <version> is required` when the local copy
+is another version; CI installs the pinned version from the same file. Do not
+combine a tool bump with a dependency update.
+
+### Support modules' reuse policy
+
+`tests/dependency_baseline.rs` loads its support files as child modules through
+`#[path]`: `requirement.rs` (classification), `manifest.rs` (extraction and
+declaration-form checks), `records.rs` (record comparison), `property.rs` (the
+generated property), `report.rs` (sorted diagnostics), `snapshot.rs`, and the
+BDD bindings in `bdd.rs`. These modules belong to that test binary; they are
+not shared support and must not be imported by other test binaries or
+production code. A later contract that needs manifest parsing moves the
+relevant modules to `tests/support/` through a documented change that updates
+this section, rather than copying them or adding a second manifest parser.
+
 ## The experimental spike module
 
 `src/spike/` is the compile-time specimen roadmap task 1.1.3 left behind. It is
@@ -553,16 +700,14 @@ The boundary has four parts:
 The specimen is not wired into `peregrine_web::greet`, a router, or a server.
 It exists to record compiler acceptance and runtime ordering evidence.
 
-Compiling it adds runtime dependencies: `async-trait`, `bytes`, `http`,
-`http-body`, `http-body-util`, and `thiserror`. Its witnesses add the
-development dependencies `googletest`, `hyper`, `hyper-util`,
-`pretty_assertions`, `rstest-bdd`, `rstest-bdd-macros`, `serde_json`, `tokio`,
-and `trybuild`, and reuse the already-present `proptest` and `rstest`.
-`serde_json` parses Cargo's JSON artefact messages in
-`tests/resource_policy_example_executable.rs`, which needs the built example's
-path in order to run it directly. The build assumptions are the repository's
-pinned nightly, the default LLVM development backend, and shared compile
-admission; do not pin a second toolchain for the spike.
+Compiling it and its witnesses uses the direct dependencies recorded in the
+register under [Dependency baseline](#dependency-baseline) and in
+[the dependency baseline](dependency-baseline.md); the
+[spike ledger](resource-policy-ownership-spike.md#dependency-review) keeps the
+historical review as it stood when the evidence was first taken. The build
+assumptions are the repository's pinned nightly, the default LLVM development
+backend, and shared compile admission; do not pin a second toolchain for the
+spike.
 
 Focused validation:
 

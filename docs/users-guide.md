@@ -28,11 +28,28 @@ The repository's supported build Make targets are:
 - `make build` — build the debug library.
 - `make test` — run tests and doctests.
 - `make lint` — run rustdoc, Clippy, and Whitaker checks.
+- `make deny` — check every resolved package's licence, source, and ban policy.
+- `make check-dependency-floors` — resolve each direct dependency at its caret
+  floor and type-check every target there.
 - `make typecheck` — check the code without building an executable.
 - `make release` — build a production release artefact.
 - `make package` — build and verify a Cargo package.
 - `make coverage` — generate LCOV coverage data.
 - `make all` — run formatting, lint, test, and spelling gates in sequence.
+
+The supported baseline is the toolchain pinned in `rust-toolchain.toml` on a
+native `x86_64-unknown-linux-gnu` host, with the committed `Cargo.lock`,
+building every target with all features. This states what the gates verify
+rather than a support commitment; `Cargo.toml` declares no `rust-version`.
+`make deny` needs `cargo-deny` at the version in `tools/cargo-deny/VERSION`;
+install it with
+`cargo binstall --no-confirm --locked --root ~/.local cargo-deny@$(cat tools/cargo-deny/VERSION)`.
+`make check-dependency-floors` resolves against the live crates.io index and
+is not a required check; `make check-fmt`, `make lint`, and `make test` pass on
+the supported baseline. The [dependency baseline](dependency-baseline.md)
+records the dated licence review and floor evidence, and the
+[developers' guide](developers-guide.md#dependency-baseline) explains admission
+and triage.
 
 Cargo checks and tests default to `--all-targets --all-features`; set
 `CARGO_FLAGS` or `TEST_FLAGS` to change those selections. `BUILD_JOBS` can

@@ -5,7 +5,9 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: APPROVED (2026-12-25) — implementation in progress.
+Status: COMPLETE (2026-12-25). All milestones and their acceptance evidence are
+recorded; `make check-fmt`, `make lint`, `make test`, `make deny`, and
+`make check-dependency-floors` pass on the baseline.
 
 Stacked on: merged prerequisite `replace-serde-yaml-with-serde-saphyr` (#101);
 restacked onto `main` at `c2a53ce`. PR #55 (roadmap 1.3.1) merged first, so the
@@ -336,7 +338,11 @@ Limits:
   disabled (commit `174dec6`); `make lint` and `make test` pass after each
   narrowing, and `make deny` and `make check-dependency-floors` pass after the
   last. Resolved packages fall from 237 to 231 (see `Artefacts and notes`).
-- [ ] `EP-M5` Documentation closure and roadmap update.
+- [x] (2026-12-25) `EP-M5` Documentation closure and roadmap update:
+  `docs/dependency-baseline.md`, ADR 008, and the updates to the design,
+  developers' guide, repository layout, contents index, users' guide,
+  `AGENTS.md`, and roadmap written; documentation gates and the five repository
+  gates pass (see `Artefacts and notes`).
 
 ## Surprises & discoveries
 
@@ -495,6 +501,38 @@ Limits:
   them. `main` also moved from `424eddc` to `b658af5` (#89 and #90, vendored
   `uv_gate` and nested-build warm-ups outside nextest's kill timers); `EP-M0`
   re-checks the R4 owners against it.
+- Observation (2026-12-25, `EP-M5`):
+  `cargo deny --offline --locked list --layout license` with `deny.toml`
+  present lists 230 of the 231 resolved packages; `cargo-deny` filters
+  `zerocopy-derive` 0.8.62 from the checked graph because its only edge from
+  `zerocopy` is the inactive `cfg(any())` target. Its declared expression
+  `BSD-2-Clause OR Apache-2.0 OR MIT` is recorded beside the listing. Impact:
+  the licence review covers 230 listed packages plus a note for the 231st.
+- Observation (2026-12-25, `EP-M5`): `mockable` 3.0.0's licence is retrieved
+  from its `LICENSE` file as `MIT` (`files-expr = "MIT"`), and `make deny`'s
+  check still passes when `confidence-threshold` is raised from the configured
+  0.93 to 1.0. Impact: the review records detection from the `LICENSE` file
+  without an exception; no `mockable` clarification is needed.
+- Observation (2026-12-25, `EP-M5`): `list --layout license` decomposes SPDX
+  expressions into identifiers, so it reports `GPL-2.0-only`,
+  `LGPL-2.1-or-later`, and `Unlicense` for packages whose expressions offer an
+  allowed alternative (`self_cell`, `r-efi`, the six Unlicense/MIT crates).
+  Impact: the review states the declared expression for each package and
+  records the allowed branch; the 231-package expression table is derived from
+  `cargo metadata`, not from the decomposed listing.
+- Observation (2026-12-25, `EP-M5`): the budget tolerances were exceeded for
+  code (2,383 net lines against 1,100) and documentation (783 against 650);
+  configuration is 171 of 300 and changed non-ExecPlan files are 39 of 40. The
+  code overrun comes from splitting the manifest contract into seven child
+  modules to obey the 400-line file rule and Clippy's 70-line, four-argument,
+  and nesting limits; the documentation overrun comes from the full 230-package
+  licence listing and the 25-row floors table. Recorded as D22; no runtime
+  dependency, `src/` file, or unplanned functional scope was added.
+- Observation (2026-12-25, `EP-M5`): after `EP-M4` narrowing, the
+  minimal-resolution tree locks 221 packages (222 with the root) against 227
+  (228 with the root) at `EP-M3`; the six packages `proptest`'s `fork`,
+  `timeout`, and `bit-set` features pulled in are absent there too. Impact: the
+  baseline record states 221 rather than 227.
 
 ## Decision log
 
@@ -782,6 +820,27 @@ Limits:
   linker steps with `ci.yml`'s own step bodies. Date/Author: 2026-12-25,
   implementation agent.
 
+- D22. Decision: proceed to documentation closure and record, rather than
+  revert or split, the tolerance overruns observed at `EP-M5`: code 2,383 net
+  lines against the 1,100 limit, documentation 783 against 650, configuration
+  171 of 300, changed non-ExecPlan files 39 of 40. Rationale: the overruns are
+  additive and test-only or documentary; the contract's seven child modules
+  exist to satisfy the repository's 400-line and Clippy limits, and the
+  documentation holds the plan-required full licence listing and floors table.
+  No `src/` file, runtime dependency, or unplanned functional scope was added,
+  and all acceptance evidence is recorded. Recorded for reviewer visibility.
+  Date/Author: 2026-12-25, implementation agent.
+- D23. Decision: record the licence review in `docs/dependency-baseline.md`
+  as the verbatim `list --layout license` output wrapped at 118 columns (230
+  packages, expressions decomposed), followed by a 231-package expression table
+  derived from `cargo metadata`, a note on the filtered `zerocopy-derive`, and a
+  `mockable` note stating that detection passes even at a confidence threshold
+  of 1.0. Rationale: the plan required the listing tool's output and
+  `mockable`'s detected licence and confidence; the decomposed listing cannot
+  state a package's declared expression on its own, so the metadata table and
+  notes supply it without editing tool output. Date/Author: 2026-12-25,
+  implementation agent.
+
 No question is open. Closed questions:
 
 - Q-YAML: answered 2026-12-11; see D13.
@@ -791,9 +850,31 @@ No question is open. Closed questions:
 
 ## Outcomes & retrospective
 
-Not yet started. Complete at each milestone and at the end, and reconcile
-discoveries with the artefacts in `Conformance basis` before setting the status
-to `COMPLETE`.
+Complete (2026-12-25). A contributor can now observe and rely on the four
+outcomes stated in the purpose: every direct dependency has a record beside it
+and the manifest contract fails naming the crate and rule when a declaration
+lacks one or breaks the caret, form, or feature-surface rule; `make deny`
+checks licences, sources, and bans over the whole graph and runs on every pull
+request; `make check-dependency-floors` proves each caret floor honest at
+type-check time; and `docs/dependency-baseline.md` with ADR 008 defines the
+supported baseline and records the dated licence review, floors evidence, and
+feature posture. Development dependencies are narrower: `proptest` keeps only
+`std`, `rstest-bdd` drops `diagnostics`, and the resolved graph fell from 237
+to 231 packages.
+
+Lessons: `-Zdirect-minimal-versions` fails selection with Cargo's own conflict
+text naming the forcing package rather than silently lifting a floor, which
+made the floors script's diagnostic straightforward; `cargo-deny --list`
+filters packages whose edges are inactive for every target, so the review
+needed a metadata cross-check to cover all 231 resolved packages; and the
+contract's size was underestimated because the repository's 400-line and Clippy
+limits split it into more modules than the estimate assumed (D22).
+
+All derived requirements `REQ-CARET`, `REQ-FORM`, `REQ-FLOOR`, `REQ-LICENCE`,
+`REQ-REGISTER`, `REQ-FEATURES`, and `REQ-BASELINE` are satisfied and traced to
+their evidence below and in `Artefacts and notes`. No gap remains open, and the
+reference implementation implements none: no Verus proof or Kani harness was
+appropriate (D10).
 
 ## Context and orientation
 
@@ -1741,6 +1822,73 @@ accepted snapshot is
 `tests/dependency_baseline/snapshots/dependency_baseline__snapshot__combined_diagnostics.snap`
 (10 sorted lines, one per violated rule).
 
+`EP-M2` licence, source, and ban gate evidence (2026-12-25, commit `bd57cf1`):
+
+```plaintext
+Red (contract owners updated first; Makefile and ci.yml not yet):
+  cargo nextest run -E 'binary(make_cargo_routes) + binary(build_tool_workflows)' -> 6 failed
+Green:
+  make deny -> exit 0; "bans ok, licenses ok, sources ok"
+               (warning[no-license-field] for mockable = 3.0.0)
+  make deny CARGO_DENY_VERSION=0.20.1 -> exit 1;
+               "build-tools: cargo-deny 0.20.1 is required"
+  --config /tmp/deny-no-zlib-121.toml (Zlib omitted) -> exit 4;
+               foldhash v0.2.0 rejected, proving include-dev covers the dev graph
+  --config /tmp/deny-no-mit-121.toml  (MIT omitted)  -> exit 4;
+               bytes v1.12.1 rejected
+  make check-fmt, make lint, make test -> exit 0
+```
+
+Logs:
+`/tmp/deny-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline.out`,
+and the scratch controls `/tmp/deny-no-zlib-121.toml`,
+`/tmp/deny-no-mit-121.toml`. The host's pinned `cargo-deny` 0.20.2 lives in
+`~/.local/bin`; the Makefile's
+`export PATH := $(BUILD_TOOLS_PREFIX)/bin:$(PATH)` selects it ahead of
+`~/.cargo/bin`'s 0.22.1 (D19).
+
+`EP-M3` caret-floor compatibility evidence (2026-12-25, commit `b0f320b`):
+
+```plaintext
+Red:  cargo nextest run --test build_tool_workflows -> floors workflow missing
+Green: make check-dependency-floors -> exit 0
+       build.rustflags = ["-Zthreads=8"]
+       Locking 227 packages (minimal resolution; 237 in the committed lockfile then)
+       dependency-floors: every direct dependency type-checks at its declared floor
+Controls (scratch edits, reverted with git checkout -- Cargo.toml):
+  serde = "1.0.100"     -> error: failed to select a version for `serde`
+       ... required by package `serde_json v1.0.154` (requires `^1.0.220`)
+       -> exit 1: "a direct caret floor is not reachable; the Cargo conflict above names the forcing package"
+  rstest-bdd = "0.5.0"  -> error[E0433]: cannot find `BypassedScenario` in `rstest_bdd` (and E0425)
+       -> exit 101 at the type-check step, not at resolution
+```
+
+Logs: `/tmp/m3-red.out`, `/tmp/m3-green-floors.out`, `/tmp/m3-control-a.out`,
+`/tmp/m3-control-b.out`.
+
+`EP-M4` development-dependency narrowing evidence (2026-12-25, commits
+`799f531` and `174dec6`):
+
+```plaintext
+799f531 Narrow proptest to its standard feature
+  proptest = { version = "1.9.0", default-features = false, features = ["std"] }
+  Cargo.lock removes: bit-set, bit-vec, fnv, quick-error, rusty-fork, wait-timeout
+174dec6 Narrow rstest-bdd to its step-execution surface
+  rstest-bdd = { version = "0.6.0", default-features = false }
+  Cargo.lock: rstest-bdd loses the optional `serde` and `serde_json` edges
+  (Fluent/i18n packages are unconditional and stay; package count unchanged)
+Resolved packages: 237 before -> 231 after (cargo metadata --locked --offline)
+toml probe (default-features = false, features = ["std", "serde", "parse"]):
+  no resolved-package change; reverted (D21)
+After the last narrowing:
+  make lint -> exit 0; make test -> 448 passed, 1 skipped, 26 doctests
+  make deny -> exit 0 ("bans ok, licenses ok, sources ok")
+  make check-dependency-floors -> exit 0; Locking 221 packages (222 with root)
+```
+
+Logs:
+`/tmp/{lint,test,deny,check-dependency-floors}-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline.out`.
+
 ## Interfaces and dependencies
 
 New development dependencies: `semver = "1.0.28"` (`MIT OR Apache-2.0`),
@@ -1802,6 +1950,12 @@ New Make targets: `deny`, `check-dependency-floors`. New files: `deny.toml`,
 `docs/adrs/adr-0008-dependency-and-licence-baseline.md`.
 
 ## Revision note
+
+- 2026-12-25: implementation completed through `EP-M5`. The plan records the
+  narrowing outcomes (237 to 231 packages), the licence and floors evidence,
+  decision D22 for the code and documentation tolerance overruns, D23 for the
+  licence-review format, and the `COMPLETE` status with the outcomes
+  retrospective. No approved scope changed.
 
 - 2026-11-14: initial draft from Wyvern reconnaissance and planning probes.
 - 2026-11-14: revised after a three-perspective expert review (structure and
