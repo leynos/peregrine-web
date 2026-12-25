@@ -22,6 +22,22 @@ pub(crate) struct Diagnostic {
 }
 
 impl Diagnostic {
+    /// Creates a diagnostic, attaching a crate name when the violation belongs
+    /// to one crate.
+    fn new(
+        table: impl Into<String>,
+        crate_name: Option<String>,
+        rule: &'static str,
+        detail: impl Into<String>,
+    ) -> Self {
+        Self {
+            table: table.into(),
+            crate_name,
+            rule,
+            detail: detail.into(),
+        }
+    }
+
     /// Creates a diagnostic belonging to one crate in one table.
     pub(crate) fn for_crate(
         table: impl Into<String>,
@@ -29,12 +45,7 @@ impl Diagnostic {
         rule: &'static str,
         detail: impl Into<String>,
     ) -> Self {
-        Self {
-            table: table.into(),
-            crate_name: Some(crate_name.into()),
-            rule,
-            detail: detail.into(),
-        }
+        Self::new(table, Some(crate_name.into()), rule, detail)
     }
 
     /// Creates a diagnostic about a manifest section without a crate.
@@ -43,12 +54,7 @@ impl Diagnostic {
         rule: &'static str,
         detail: impl Into<String>,
     ) -> Self {
-        Self {
-            table: table.into(),
-            crate_name: None,
-            rule,
-            detail: detail.into(),
-        }
+        Self::new(table, None, rule, detail)
     }
 }
 

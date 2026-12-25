@@ -331,26 +331,33 @@ fn check_target_sections(manifest: &toml::Table, scan: &mut ManifestScan) {
     }
 }
 
+/// Extracts every declaration from one dependency table and reports a table
+/// whose value is not a table.
+fn read_dependency_table(table: DependencyTable, manifest: &toml::Table, scan: &mut ManifestScan) {
+    let Some(value) = manifest.get(table.as_str()) else {
+        return;
+    };
+    let Some(entries) = value.as_table() else {
+        scan.diagnostics.push(Diagnostic::for_section(
+            table.as_str(),
+            "form",
+            format!("must be a table, found {}", type_name(value)),
+        ));
+        return;
+    };
+    for (name, entry) in entries {
+        if let Some(declaration) = extract_declaration(table, name, entry, scan) {
+            scan.declarations.push(declaration);
+        }
+    }
+}
+
 /// Extracts every direct declaration and every form violation from the manifest.
 pub(crate) fn scan_manifest(manifest: &toml::Table) -> ManifestScan {
     let mut scan = ManifestScan::default();
     check_sections(manifest, &mut scan);
     for table in DependencyTable::ALL {
-        let Some(toml::Value::Table(entries)) = manifest.get(table.as_str()).cloned() else {
-            if let Some(value) = manifest.get(table.as_str()) {
-                scan.diagnostics.push(Diagnostic::for_section(
-                    table.as_str(),
-                    "form",
-                    format!("must be a table, found {}", type_name(value)),
-                ));
-            }
-            continue;
-        };
-        for (name, value) in &entries {
-            if let Some(declaration) = extract_declaration(table, name, value, &mut scan) {
-                scan.declarations.push(declaration);
-            }
-        }
+        read_dependency_table(table, manifest, &mut scan);
     }
     scan
 }

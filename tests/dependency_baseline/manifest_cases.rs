@@ -10,6 +10,16 @@ fn scan(source: &str) -> super::ManifestScan {
     scan_manifest(&manifest)
 }
 
+/// Renders the diagnostics for one inline fixture manifest as one string.
+fn rendered_diagnostics(source: &str) -> String {
+    scan(source)
+        .diagnostics
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Accepts both reviewed declaration forms.
 #[test]
 fn accepts_string_and_table_declarations() {
@@ -65,12 +75,7 @@ fn rejects_unreviewed_declaration_forms(#[case] entry: &str, #[case] fragment: &
         "a rejected declaration must not be extracted: {:?}",
         scan.declarations
     );
-    let rendered = scan
-        .diagnostics
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join("\n");
+    let rendered = rendered_diagnostics(&source);
     assert!(
         rendered.contains(fragment) && rendered.contains("form"),
         "the diagnostic must name the form rule and {fragment:?}: {rendered}"
@@ -86,13 +91,7 @@ fn rejects_unreviewed_declaration_forms(#[case] entry: &str, #[case] fragment: &
 #[case::features_table("bytes = \"1.12.1\"\n[features]\ndefault = []", "features: features:")]
 fn feature_surface_violations_cite_design_section_11(#[case] body: &str, #[case] expected: &str) {
     let source = format!("[package]\nname = \"fixture\"\n[dependencies]\n{body}\n");
-    let scan = scan(&source);
-    let rendered = scan
-        .diagnostics
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join("\n");
+    let rendered = rendered_diagnostics(&source);
     assert!(
         rendered.contains(expected) && rendered.contains("design §11"),
         "the diagnostic must cite the feature matrix rule: {rendered}"
@@ -109,13 +108,7 @@ fn feature_surface_violations_cite_design_section_11(#[case] body: &str, #[case]
 #[case::replace("[replace]\nbytes = { path = \"../bytes\" }\n", "replace: form")]
 fn rejects_unreviewed_manifest_sections(#[case] extra: &str, #[case] expected_fragment: &str) {
     let source = format!("[package]\nname = \"fixture\"\n{extra}");
-    let scan = scan(&source);
-    let rendered = scan
-        .diagnostics
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join("\n");
+    let rendered = rendered_diagnostics(&source);
     assert!(
         rendered.contains(expected_fragment),
         "the diagnostic must contain {expected_fragment:?}: {rendered}"

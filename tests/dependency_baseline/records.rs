@@ -6,7 +6,7 @@
 //! `feature-rationale`. The comparison is one-to-one on `(table, crate)` and
 //! emits a diagnostic for each missing, orphaned, or malformed record.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use camino::Utf8Path;
 use cap_std::{ambient_authority, fs_utf8::Dir};
@@ -246,6 +246,76 @@ fn used_by_diagnostics(
         .collect()
 }
 
+/// Builds a diagnostic for one declaration or record key under the given rule.
+fn key_diagnostic(key: &RecordKey, rule: &'static str, detail: &'static str) -> Diagnostic {
+    Diagnostic::for_crate(key.0.as_str(), &key.1, rule, detail.to_owned())
+}
+
+/// Reports declarations with no record and records naming no declaration.
+fn unmatched_diagnostics(
+    declared: &BTreeMap<RecordKey, &DependencyDecl>,
+    records: &BTreeMap<RecordKey, BaselineRecord>,
+) -> Vec<Diagnostic> {
+    let unrecorded = declared
+        .keys()
+        .filter(|key| !records.contains_key(*key))
+        .map(|key| {
+            key_diagnostic(
+                key,
+                "unrecorded",
+                "declaration has no dependency-baseline record",
+            )
+        });
+    let orphans = records
+        .keys()
+        .filter(|key| !declared.contains_key(*key))
+        .map(|key| key_diagnostic(key, "orphan", "record names no declared dependency"));
+    unrecorded.chain(orphans).collect()
+}
+
+/// Reports a missing or surplus `feature-rationale` for a matched pair.
+fn feature_rationale_diagnostics(
+    decl: &DependencyDecl,
+    record: &BaselineRecord,
+) -> Vec<Diagnostic> {
+    let diagnostic = |detail: &'static str| {
+        Diagnostic::for_crate(
+            decl.table.as_str(),
+            decl.name.as_str(),
+            "feature-rationale",
+            detail.to_owned(),
+        )
+    };
+    match (
+        decl.customizes_features(),
+        record.feature_rationale.is_some(),
+    ) {
+        (true, false) => vec![diagnostic(
+            "customized features require a feature-rationale",
+        )],
+        (false, true) => vec![diagnostic(
+            "feature-rationale is present for a default declaration",
+        )],
+        _ => Vec::new(),
+    }
+}
+
+/// Checks record contents when a record matches a declaration.
+fn matched_record_diagnostics(
+    key: &RecordKey,
+    decl: &DependencyDecl,
+    record: &BaselineRecord,
+    root: &Utf8Path,
+) -> Vec<Diagnostic> {
+    let record_ref = RecordRef {
+        table: key.0,
+        crate_name: &key.1,
+    };
+    let mut diagnostics = used_by_diagnostics(record_ref, &record.used_by, root);
+    diagnostics.extend(feature_rationale_diagnostics(decl, record));
+    diagnostics
+}
+
 /// Compares declarations with records and checks record contents.
 pub(crate) fn record_diagnostics(
     manifest: &toml::Table,
@@ -258,57 +328,10 @@ pub(crate) fn record_diagnostics(
         .iter()
         .map(|decl| ((decl.table, decl.name.as_str().to_owned()), decl))
         .collect();
-    for (key, decl) in &declared {
-        if !records.contains_key(key) {
-            diagnostics.push(Diagnostic::for_crate(
-                decl.table.as_str(),
-                decl.name.as_str(),
-                "unrecorded",
-                "declaration has no dependency-baseline record".to_owned(),
-            ));
-        }
-    }
-    let declared_keys: BTreeSet<(&DependencyTable, &str)> = declared
-        .keys()
-        .map(|(table, name)| (table, name.as_str()))
-        .collect();
-    for (table, crate_name) in records.keys() {
-        if !declared_keys.contains(&(table, crate_name.as_str())) {
-            diagnostics.push(Diagnostic::for_crate(
-                table.as_str(),
-                crate_name,
-                "orphan",
-                "record names no declared dependency".to_owned(),
-            ));
-        }
-    }
+    diagnostics.extend(unmatched_diagnostics(&declared, &records));
     for (key, record) in &records {
-        let Some(decl) = declared.get(key) else {
-            continue;
-        };
-        diagnostics.extend(used_by_diagnostics(
-            RecordRef {
-                table: key.0,
-                crate_name: &key.1,
-            },
-            &record.used_by,
-            root,
-        ));
-        if decl.customizes_features() && record.feature_rationale.is_none() {
-            diagnostics.push(Diagnostic::for_crate(
-                decl.table.as_str(),
-                decl.name.as_str(),
-                "feature-rationale",
-                "customized features require a feature-rationale".to_owned(),
-            ));
-        }
-        if !decl.customizes_features() && record.feature_rationale.is_some() {
-            diagnostics.push(Diagnostic::for_crate(
-                decl.table.as_str(),
-                decl.name.as_str(),
-                "feature-rationale",
-                "feature-rationale is present for a default declaration".to_owned(),
-            ));
+        if let Some(decl) = declared.get(key) {
+            diagnostics.extend(matched_record_diagnostics(key, decl, record, root));
         }
     }
     diagnostics
