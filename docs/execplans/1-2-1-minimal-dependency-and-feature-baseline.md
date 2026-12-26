@@ -883,9 +883,10 @@ Limits:
   `purpose` and `used-by`, empty and integer `feature-rationale`, unreviewed
   key, unknown record table, non-table record, record table, and baseline) and
   in `tests/dependency_baseline/manifest_cases.rs` for every malformed table
-  form and non-table dependency table, extending the existing
-  `record_violations_name_crate_and_rule` table so one function asserts the
-  exact diagnostic for every record rule (avoiding CodeScene's duplication
+  form and non-table dependency table, merging the existing seven-case table
+  and the twelve new cases into one `rstest` function,
+  `each_record_violation_is_reported_with_its_exact_diagnostic`, that asserts
+  the exact diagnostic for every record rule (avoiding CodeScene's duplication
   finding); delete the two self-referential non-vacuity tests
   (`requirement_table_is_not_vacuous` and
   `shape_list_contains_accepted_and_rejected_shapes`) because the table cases
@@ -2177,8 +2178,9 @@ Refreshed pre-merge assessment repair evidence (2026-12-26, on the e6d7d5b
 candidate):
 
 ```plaintext
-tests/dependency_baseline/records_cases.rs (record_violations_name_crate_and_rule
-  extended from 7 to 19 exact-diagnostic cases):
+tests/dependency_baseline/records_cases.rs
+  (each_record_violation_is_reported_with_its_exact_diagnostic: the existing 7
+  and the 12 new cases merged into 19 exact-diagnostic cases):
   empty_used_by, scalar_used_by, integer_purpose, missing_purpose,
   missing_used_by, empty_rationale, integer_rationale, unreviewed_key,
   unknown_table, non_table_record, non_table_record_table, non_table_baseline
@@ -2212,7 +2214,8 @@ Negative controls (scratch mutations of records.rs and manifest.rs, reverted):
   accepted, non-string feature item dropped, string default-features ignored,
   omitted version ignored, non-table dependency table branch removed); the
   12 record controls were re-run after merging the tables into
-  record_violations_name_crate_and_rule and all 12 still fail as expected
+  each_record_violation_is_reported_with_its_exact_diagnostic and all 12 still
+  fail as expected
 Focused on the candidate: dependency_baseline 78/78 (was 62), nextest
   build_toolchain_contract 5/5
 Full local gates on the candidate (sequential; logs
@@ -2225,7 +2228,8 @@ Full local gates on the candidate (sequential; logs
   nixie exit 0
 CodeScene repair (the cabd23e hosted CodeScene check reported code duplication
   between two parallel record tables; the tables are merged into
-  record_violations_name_crate_and_rule, cs delta c2a53ce reports no issues):
+  each_record_violation_is_reported_with_its_exact_diagnostic, cs delta
+  c2a53ce reports no issues):
   full local gates re-run sequentially on the merged tree (logs
   /tmp/<gate>-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline-9.out,
   test at -9-2.out after an observation-limit interruption): check-fmt exit 0
@@ -2317,7 +2321,8 @@ New Make targets: `deny`, `check-dependency-floors`. New files: `deny.toml`,
   `tests/support/act_workflow_*.rs` modules. Added D28, the repair evidence
   block, and the progress entry. The hosted CodeScene check on the first
   candidate reported code duplication between two parallel record tables, so
-  the new cases were merged into `record_violations_name_crate_and_rule` (exact
+  the new cases were merged into
+  `each_record_violation_is_reported_with_its_exact_diagnostic` (exact
   diagnostics throughout), D28 and the evidence block were updated, and the
   gates were re-run. No approved scope changed and the tolerance count is
   unchanged at 46 non-ExecPlan files.
