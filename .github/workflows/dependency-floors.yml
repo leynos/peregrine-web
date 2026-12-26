@@ -1,0 +1,56 @@
+name: Dependency floors
+
+# Caret floors are only honest if the code still compiles at the lowest version
+# each requirement admits. This check resolves direct dependencies at their
+# floors in a scratch copy of the tree and type-checks every target and
+# feature. It is never a required check: a new upstream release or a yanked
+# floor can fail it without a repository change, so a maintainer triages it
+# (see docs/developers-guide.md).
+
+'on':
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'examples/**'
+      - 'Cargo.toml'
+      - 'rust-toolchain.toml'
+      - '.cargo/**'
+      - 'scripts/check-dependency-floors.sh'
+      - '.github/workflows/dependency-floors.yml'
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-floors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@900f2210b1d28bbbd0bd22d17926b9e224e8f231
+        with:
+          persist-credentials: false
+      - name: Setup Rust
+        uses: leynos/shared-actions/.github/actions/setup-rust@47b337e4f230b591891656534d4ffad868131740
+        with:
+          rustflags: ''
+      - name: Install linker prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          sudo apt-get update \
+            && sudo apt-get install --yes --no-install-recommends clang lld mold
+      - name: Install the build standard
+        run: make install-build-tools
+      - name: Check dependency floors
+        run: make check-dependency-floors

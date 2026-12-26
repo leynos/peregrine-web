@@ -4,10 +4,11 @@ This proposed roadmap turns the [terms of reference](terms-of-reference.md) and
 [technical design](peregrine-design.md)
 into a candidate delivery sequence. It is not a release commitment and promises
 no dates. Only decision/specification tasks 1.1.1 and 1.1.2 are done, together
-with the bounded 1.1.3 compiler spike that produced evidence for the proposal
-and the bounded 1.3.1 service-injection experiment. Neither specimen is a
-delivered framework: the remaining framework prototypes, final ownership and
-compiler-posture acceptance, and proving-ground validation stay unfinished.
+with the bounded 1.1.3 compiler spike that produced evidence for the proposal,
+the maintained dependency baseline of 1.2.1, and the bounded 1.3.1
+service-injection experiment. Neither specimen is a delivered framework: the
+remaining framework prototypes, final ownership and compiler-posture
+acceptance, and proving-ground validation stay unfinished.
 [ADR 001](adrs/adr-0001-resource-aware-lifecycle.md) and
 [ADR 002](adrs/adr-0002-compiler-ownership-experiment.md) remain proposed. The
 key compiler experiment in phase 2 gates the implementation direction. The
@@ -89,7 +90,7 @@ Can a contributor build and verify the selected contract through repository
 entrypoints? This determines whether feature work can rely on the baseline. See
 technical design §§2, 11, and 12.
 
-- [ ] 1.2.1. Establish the minimal dependency and feature baseline.
+- [x] 1.2.1. Establish the minimal dependency and feature baseline — done.
   - Requires 1.1.3.
   - See peregrine-design.md §§2 and 12; repository-layout.md.
   - Success: compatible caret requirements and licence review are recorded;

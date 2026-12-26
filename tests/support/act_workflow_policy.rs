@@ -1,4 +1,12 @@
 //! Exact known CI shell scripts, step guards, and environment contracts.
+//!
+//! This support module is a `#[path]` child of
+//! `tests/support/act_workflow_contract.rs`, itself a child of
+//! `tests/act_workflow.rs`. It pins each approved hosted CI step's `if`
+//! condition, `env`, and `run` script for the committed
+//! `.github/workflows/ci.yml`, including the cargo-deny installer and the
+//! `make deny` check, so any edited or unknown step is rejected before the
+//! workflow contract and the shell-command fixtures run.
 
 use serde_json::Value;
 
@@ -55,6 +63,10 @@ fn valid_step_command(item: &Value, name: Option<&str>) -> bool {
         Some("Install test runner") => "cargo binstall --no-confirm --locked cargo-nextest",
         Some("Install cargo-audit") => "cargo binstall --no-confirm cargo-audit",
         Some("Audit dependencies") => "make audit",
+        Some("Install cargo-deny") => {
+            "cargo binstall --no-confirm --locked \"cargo-deny@$(cat tools/cargo-deny/VERSION)\""
+        }
+        Some("Check dependency licences and sources") => "make deny",
         Some("Lint") => "mkdir -p \"$DYLINT_DRIVER_PATH\"\nmake lint",
         Some("Log coverage linker configuration") => concat!(
             "echo \"Coverage linker: clang\"\n",
@@ -71,7 +83,9 @@ fn valid_step_command(item: &Value, name: Option<&str>) -> bool {
 /// Requires only the known per-step environment, including explicit LLVM coverage.
 fn valid_step_env(item: &Value, name: Option<&str>) -> bool {
     let expected: &[(&str, &str)] = match name {
-        Some("Install test runner" | "Install cargo-audit") => &[("RUSTFLAGS", "")],
+        Some("Install test runner" | "Install cargo-audit" | "Install cargo-deny") => {
+            &[("RUSTFLAGS", "")]
+        }
         Some("Lint") => &[(
             "DYLINT_DRIVER_PATH",
             "${{ runner.temp }}/peregrine-whitaker-driver",
@@ -96,7 +110,7 @@ fn valid_step_env(item: &Value, name: Option<&str>) -> bool {
 }
 
 /// Steps that depend on one another, in the order they must run.
-const PROVISIONING_ORDER: [&str; 15] = [
+const PROVISIONING_ORDER: [&str; 17] = [
     "Setup Rust",
     "Install linker prerequisites",
     "Install the build standard",
@@ -108,6 +122,8 @@ const PROVISIONING_ORDER: [&str; 15] = [
     "Install cargo-audit",
     "Install Whitaker",
     "Audit dependencies",
+    "Install cargo-deny",
+    "Check dependency licences and sources",
     "Install the YAML lint tools",
     "Lint",
     "Test and Measure Coverage",

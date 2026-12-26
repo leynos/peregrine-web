@@ -12,6 +12,7 @@ Install Git, GNU Make, Bash, and rustup. The installer also needs `curl`,
 Install Clang on that host for the native build. From a checkout, install the
 pinned build tools and check that the host is ready:
 
+<!-- tested-example: install-build-tools -->
 ```sh
 make install-build-tools
 make check-build-tools
@@ -28,11 +29,44 @@ The repository's supported build Make targets are:
 - `make build` — build the debug library.
 - `make test` — run tests and doctests.
 - `make lint` — run rustdoc, Clippy, and Whitaker checks.
+- `make deny` — check every resolved package's licence, source, and ban policy.
+- `make check-dependency-floors` — resolve each direct dependency at its caret
+  floor and type-check every target there.
 - `make typecheck` — check the code without building an executable.
 - `make release` — build a production release artefact.
 - `make package` — build and verify a Cargo package.
 - `make coverage` — generate LCOV coverage data.
 - `make all` — run formatting, lint, test, and spelling gates in sequence.
+
+The supported baseline is the toolchain pinned in `rust-toolchain.toml` on a
+native `x86_64-unknown-linux-gnu` host, with the committed `Cargo.lock`,
+building every target with all features. This states what the gates verify
+rather than a support commitment; `Cargo.toml` declares no `rust-version`.
+`make deny` needs `cargo-deny` at the version in `tools/cargo-deny/VERSION`.
+Install it under the configured build-tools prefix (`BUILD_TOOLS_PREFIX`,
+default `~/.local`) with `cargo binstall`; when `cargo-binstall` is not
+installed, use the pinned `cargo install` command instead:
+
+<!-- tested-example: cargo-deny-binstall -->
+```sh
+cargo binstall --no-confirm --locked \
+  --root "${BUILD_TOOLS_PREFIX:-$HOME/.local}" \
+  "cargo-deny@$(cat tools/cargo-deny/VERSION)"
+```
+
+<!-- tested-example: cargo-deny-install -->
+```sh
+cargo install --locked \
+  --root "${BUILD_TOOLS_PREFIX:-$HOME/.local}" \
+  --version "=$(cat tools/cargo-deny/VERSION)" cargo-deny
+```
+
+`make check-dependency-floors` resolves against the live crates.io index and is
+not a required check; `make check-fmt`, `make lint`, and `make test` pass on
+the supported baseline. The [dependency baseline](dependency-baseline.md)
+records the dated licence review and floor evidence, and the
+[developers' guide](developers-guide.md#dependency-baseline) explains admission
+and triage.
 
 Cargo checks and tests default to `--all-targets --all-features`; set
 `CARGO_FLAGS` or `TEST_FLAGS` to change those selections. `BUILD_JOBS` can
@@ -71,7 +105,6 @@ that builds one public and one protected resource with injected dependencies,
 checks each outcome programmatically, and exits zero when the observations hold:
 
 <!-- tested-example: resource-policy-spike-example -->
-
 ```sh
 cargo run --example resource_policy_spike
 ```
@@ -105,7 +138,6 @@ cross-tenant, missing, malformed, badly identified, and anonymous requests
 against every arm, and exits zero only when the arms agree:
 
 <!-- tested-example: service-injection-example -->
-
 ```sh
 cargo run --example service_injection
 ```

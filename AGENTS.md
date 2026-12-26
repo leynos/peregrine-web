@@ -228,9 +228,10 @@ project:
   Cross-target Make builds, x86_64 Linux musl, and encoded Rust flags are
   unsupported for the `mold` route; native linker overrides must select the
   repository's Clang wrapper.
-- Run `make check-fmt`, `make lint`, and `make test` before committing. These
-  targets wrap the following commands, so contributors understand the exact
-  behaviour and policy enforced:
+- Run `make check-fmt`, `make lint`, `make test`, `make deny`, and
+  `make check-dependency-floors` before committing. These targets wrap the
+  following commands, so contributors understand the exact behaviour and policy
+  enforced:
   - `make check-fmt` executes:
 
     ```sh
@@ -297,22 +298,42 @@ project:
     ```
 
     Use `make fmt` to apply Rust and Markdown formatting fixes.
+  - `make deny` checks every resolved package's licence, source, and ban
+    policy against `deny.toml` with the `cargo-deny` version pinned in
+    `tools/cargo-deny/VERSION`. It fetches every platform's packages first and
+    runs `cargo deny --offline --locked check licenses bans sources`.
+    Advisories stay with `make audit`; `deny.toml` never enables them.
+  - `make check-dependency-floors` runs `scripts/check-dependency-floors.sh`:
+    it copies the worktree into a scratch tree, resolves direct dependencies at
+    their caret floors with `-Zdirect-minimal-versions`, and type-checks every
+    target and feature there. It needs the live crates.io index, is not a
+    required check, and is triaged through the runbook in
+    `docs/developers-guide.md`.
+  - `tests/dependency_baseline.rs` enforces the manifest contract and the
+    in-manifest register during `make test`; the admission procedure and the
+    licence, floor, and tool-bump runbooks are in `docs/developers-guide.md`,
+    and the dated record is `docs/dependency-baseline.md`.
 
   The hosted `build-test` job is the authoritative repository gate. Every PR
   runs the workflow-structure and command-contract tests there through the
   pinned coverage action, with default features and without doctests; that job
-  does not run `make test`. `.github/workflows/act-validation.yml` is
-  manual-dispatch only; its full Act run checks local runner compatibility and
-  does not prove parity with hosted GitHub Actions. Under Act, the coverage
-  step is skipped and `make test` runs instead. `make test WITH_ACT=1` remains
-  available for that local integration check. Keep the cold Whitaker driver
-  integration check: the contract stubs verify command wiring, while the hosted
-  lint route constructs the real driver and checks the repository.
-  `make act-contract-smoke` runs the focused Act test against a derived CI
-  workflow with fixture actions and controlled executors. Use
-  `make whitaker-driver-integration` to run real `make lint-whitaker` checks
-  with a private cold driver cache and then the same warm cache; hosted CI also
-  forces a cold driver directory for each lint job.
+  does not run `make test`. Every PR also runs `make deny`;
+  `make check-dependency-floors` runs in its own workflow and is not a required
+  check. Every direct dependency has a record in `Cargo.toml` beside its
+  declaration, and `tests/dependency_baseline.rs` enforces the form of the
+  direct requirements and the register; see `docs/dependency-baseline.md` and
+  ADR 008. `.github/workflows/act-validation.yml` is manual-dispatch only; its
+  full Act run checks local runner compatibility and does not prove parity with
+  hosted GitHub Actions. Under Act, the coverage step is skipped and
+  `make test` runs instead. `make test WITH_ACT=1` remains available for that
+  local integration check. Keep the cold Whitaker driver integration check: the
+  contract stubs verify command wiring, while the hosted lint route constructs
+  the real driver and checks the repository. `make act-contract-smoke` runs the
+  focused Act test against a derived CI workflow with fixture actions and
+  controlled executors. Use `make whitaker-driver-integration` to run real
+  `make lint-whitaker` checks with a private cold driver cache and then the
+  same warm cache; hosted CI also forces a cold driver directory for each lint
+  job.
 - Clippy warnings MUST be disallowed.
 - Fix any warnings emitted during tests in the code itself rather than
   silencing them.

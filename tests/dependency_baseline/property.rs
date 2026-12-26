@@ -1,0 +1,152 @@
+//! Metamorphic property for requirement classification (`L-CLASSIFY`).
+//!
+//! The classifier must depend only on a requirement's shape: the operator, the
+//! number of comparators, which version components are present, whether a
+//! pre-release is present, and where wildcards sit. This property renders each
+//! shape with generated numbers and compares the verdict with the same shape's
+//! canonical `1.2.3` representative, so it does not restate the rules.
+
+use proptest::{prelude::*, sample::select};
+
+use super::requirement::classify_tag;
+
+/// One requirement shape as a template and its canonical representative.
+#[derive(Clone, Copy, Debug)]
+struct Shape {
+    /// Template with `{a}`, `{b}`, `{c}`, and `{d}` number placeholders.
+    template: &'static str,
+    /// The same shape rendered with the canonical `1.2.3` numbers.
+    canonical: &'static str,
+}
+
+/// Every shape in the finite partition from the verification plan.
+const SHAPES: &[Shape] = &[
+    Shape {
+        template: "{a}.{b}.{c}",
+        canonical: "1.2.3",
+    },
+    Shape {
+        template: "^{a}.{b}.{c}",
+        canonical: "^1.2.3",
+    },
+    Shape {
+        template: "~{a}.{b}.{c}",
+        canonical: "~1.2.3",
+    },
+    Shape {
+        template: "={a}.{b}.{c}",
+        canonical: "=1.2.3",
+    },
+    Shape {
+        template: ">={a}.{b}.{c}",
+        canonical: ">=1.2.3",
+    },
+    Shape {
+        template: "<{a}",
+        canonical: "<2",
+    },
+    Shape {
+        template: "{a}",
+        canonical: "1",
+    },
+    Shape {
+        template: "{a}.{b}",
+        canonical: "0.1",
+    },
+    Shape {
+        template: "{a}.*",
+        canonical: "1.*",
+    },
+    Shape {
+        template: "^{a}.*",
+        canonical: "^1.*",
+    },
+    Shape {
+        template: "*",
+        canonical: "*",
+    },
+    Shape {
+        template: "{a}.{b}.{c}-alpha",
+        canonical: "1.2.3-alpha",
+    },
+    Shape {
+        template: ">={a}.{b}, <{d}.{c}",
+        canonical: ">=1.2, <1.5",
+    },
+];
+
+/// Numbers drawn for one generated requirement.
+#[derive(Clone, Debug)]
+struct Numbers {
+    /// First number placeholder.
+    a: u64,
+    /// Second number placeholder.
+    b: u64,
+    /// Third number placeholder.
+    c: u64,
+    /// Fourth number placeholder.
+    d: u64,
+}
+
+/// Generated requirement case: a shape and its numbers.
+#[derive(Clone, Debug)]
+struct GeneratedCase {
+    /// Chosen shape.
+    shape: Shape,
+    /// Drawn numbers.
+    numbers: Numbers,
+}
+
+/// Renders one template with the generated numbers substituted.
+fn render(template: &str, numbers: &Numbers) -> String {
+    template
+        .replace("{a}", &numbers.a.to_string())
+        .replace("{b}", &numbers.b.to_string())
+        .replace("{c}", &numbers.c.to_string())
+        .replace("{d}", &numbers.d.to_string())
+}
+
+/// Generates one version number, favouring small edge values.
+fn number() -> impl Strategy<Value = u64> {
+    prop_oneof![
+        2 => Just(0u64),
+        1 => Just(1u64),
+        1 => 0u64..=20,
+        2 => 0u64..=10_000,
+    ]
+}
+
+/// Generates a shape index and four numbers.
+fn generated_case() -> impl Strategy<Value = GeneratedCase> {
+    (
+        select(SHAPES.to_vec()),
+        number(),
+        number(),
+        number(),
+        number(),
+    )
+        .prop_map(|(shape, a, b, c, d)| GeneratedCase {
+            shape,
+            numbers: Numbers { a, b, c, d },
+        })
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 256, ..ProptestConfig::default() })]
+
+    /// Checks that a shape's verdict does not depend on its numbers.
+    #[test]
+    fn classification_depends_only_on_shape(case in generated_case()) {
+        let generated = render(case.shape.template, &case.numbers);
+        let actual = classify_tag(&generated);
+        let expected = classify_tag(case.shape.canonical);
+        prop_assert_eq!(
+            actual,
+            expected,
+            "requirement {} (template {}) must classify like {}",
+            generated,
+            case.shape.template,
+            case.shape.canonical,
+        );
+    }
+}

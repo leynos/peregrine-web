@@ -1,4 +1,12 @@
 //! Optional real-Act smoke over a fixture rewrite of the committed CI workflow.
+//!
+//! This support module is a `#[path]` child of `tests/act_workflow.rs`. It
+//! derives a fixture copy of `.github/workflows/ci.yml` that replaces only
+//! approved action references with local stand-ins, then optionally runs that
+//! copy under a real `act` so the hosted workflow's shell steps are checked
+//! against a runner rather than only against the static contract. The smoke
+//! stays optional and self-cleaning, and it validates the original action
+//! interfaces before constructing any fixture.
 
 use std::{
     io,
@@ -150,6 +158,8 @@ impl ActSmoke {
             ".github/workflows/ci.yml",
             serde_saphyr::to_string(workflow)?,
         )?;
+        directory.create_dir_all("tools/cargo-deny")?;
+        directory.write("tools/cargo-deny/VERSION", "0.20.2\n")?;
         for executable in ["make", "cargo", "rustc", "sudo"] {
             directory.write(format!("fixture-bin/{executable}"), STUB)?;
             directory.set_permissions(
@@ -232,14 +242,14 @@ const STUB: &str = concat!(
     "'__END__' >> \"$GITHUB_WORKSPACE/smoke.log\"\n",
     "case \"$name:$*\" in\n",
     concat!(
-        "  'make:install-build-tools'|'make:check-fmt'|'make:spelling'|'make:audit'|'make:lint'|'\
-         make:",
-        "test') ;;\n"
+        "  'make:install-build-tools'|'make:check-fmt'|'make:spelling'|'make:audit'|'make:deny'|'\
+         make:lint'|'make:test') ;;\n"
     ),
     concat!(
         "  'cargo:binstall --no-confirm --locked cargo-nextest'|'cargo:binstall --no-confirm ",
         "cargo-audit') ;;\n"
     ),
+    "  'cargo:binstall --no-confirm --locked cargo-deny@'*) ;;\n",
     "  'rustc:--version') printf '%s\\n' 'rustc fixture'; exit 0 ;;\n",
     concat!(
         "  'sudo:apt-get update'|'sudo:apt-get install --yes --no-install-recommends clang lld \
