@@ -1,4 +1,11 @@
 //! Direct regressions for the composed hosted CI job contract.
+//!
+//! This support module is a `#[path]` child of
+//! `tests/support/act_workflow_contract_tests.rs`, which is included by
+//! `tests/act_workflow.rs`. It parses the committed `.github/workflows/ci.yml`
+//! and asserts that the composed hosted job route accepts the committed steps
+//! and rejects missing, reordered, or wrongly typed job fields and route
+//! structures, including the cargo-deny installer and its check.
 
 use std::error::Error;
 

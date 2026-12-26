@@ -1,4 +1,12 @@
 //! Direct regressions for workflow step predicates and scalar action inputs.
+//!
+//! This support module is a `#[path]` child of
+//! `tests/support/act_workflow_contract_tests.rs`, which is included by
+//! `tests/act_workflow.rs`. It mutates the guarded steps, shell scripts, and
+//! action inputs of the committed `.github/workflows/ci.yml` and asserts that
+//! `policy::known_step` and the action-input predicate reject every change, so
+//! the hosted workflow contract fails on an altered condition, script, or
+//! input rather than only on a missing step.
 
 use rstest::rstest;
 use serde_json::Value;

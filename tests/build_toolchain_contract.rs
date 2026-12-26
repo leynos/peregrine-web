@@ -1,9 +1,24 @@
 //! Contracts for pinned native build tools and LLVM coverage routing.
 
-use std::process::Command;
+use std::{
+    process::Command,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 
-use camino::Utf8Path;
-use cap_std::{ambient_authority, fs_utf8::Dir};
+use camino::{Utf8Path, Utf8PathBuf};
+use cap_std::{
+    ambient_authority,
+    fs::{Permissions, PermissionsExt},
+    fs_utf8::Dir,
+};
+use serde_json::Value;
+
+/// Strict YAML parsing shared by the workflow contract tests.
+#[path = "support/workflow_yaml.rs"]
+mod workflow_yaml;
+
+/// Distinguishes scratch deny-pin trees within the test process.
+static NEXT_SCRATCH_ID: AtomicUsize = AtomicUsize::new(0);
 
 /// The pinned nightly must include every development and coverage component.
 #[test]
@@ -62,7 +77,8 @@ fn mold_pin_covers_only_the_supported_native_archive() {
     );
 }
 
-/// The cargo-deny pin is one `SemVer` line and the Makefile reads that same file.
+/// The cargo-deny pin is one `SemVer` line, the `deny` recipe derives its
+/// version from that file, and the hosted installer reads the same file.
 #[test]
 fn cargo_deny_pin_is_one_version_the_makefile_reads() {
     let root = Dir::open_ambient_dir(
@@ -88,24 +104,171 @@ fn cargo_deny_pin_is_one_version_the_makefile_reads() {
                 .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())),
         "the cargo-deny pin must be a three-part numeric version: {version:?}"
     );
-    let makefile = root
-        .read_to_string("Makefile")
-        .expect("read the repository Makefile");
+    let resolved = deny_recipe_with_pin(&root, version);
     assert!(
-        makefile.contains("CARGO_DENY_VERSION := $(shell cat tools/cargo-deny/VERSION)"),
-        "the Makefile must derive CARGO_DENY_VERSION from tools/cargo-deny/VERSION"
+        resolved.contains(&format!("grep -qx \"cargo-deny {version}\"")),
+        "make deny must compare cargo-deny against the pin file: {resolved}"
     );
+    let mutated = "0.0.0-mutation";
+    let scratch_pin = deny_recipe_with_pin(&root, mutated);
     assert!(
-        makefile.contains("cargo-deny $(CARGO_DENY_VERSION)"),
-        "the Makefile preflight must compare against CARGO_DENY_VERSION"
+        scratch_pin.contains(&format!("grep -qx \"cargo-deny {mutated}\"")),
+        "a changed tools/cargo-deny/VERSION must change the deny preflight: {scratch_pin}"
     );
-    let ci = root
+    let ci_source = root
         .read_to_string(".github/workflows/ci.yml")
         .expect("read the hosted CI workflow");
-    assert!(
-        ci.contains("cargo-deny@$(cat tools/cargo-deny/VERSION)"),
-        "the hosted installer must read the same cargo-deny pin"
+    let ci = workflow_yaml::parse_value(&ci_source).expect("parse the hosted CI workflow");
+    let installed = ci_deny_installer_command(&ci)
+        .expect("the hosted CI workflow must carry the cargo-deny installer");
+    let arguments = installer_arguments(&installed, version);
+    assert_eq!(
+        arguments,
+        vec![
+            "binstall".to_owned(),
+            "--no-confirm".to_owned(),
+            "--locked".to_owned(),
+            format!("cargo-deny@{version}"),
+        ],
+        "the hosted installer must resolve the pin file to the pinned cargo-deny version"
     );
+    let mutated_arguments = installer_arguments(&installed, mutated);
+    assert!(
+        mutated_arguments.contains(&format!("cargo-deny@{mutated}")),
+        "a changed tools/cargo-deny/VERSION must change the hosted installer argument: \
+         {mutated_arguments:?}"
+    );
+}
+
+/// Copies `Makefile` and `tools/cargo-deny/VERSION` into a scratch tree with a
+/// substituted pin and returns the dry-run `deny` recipe.
+fn deny_recipe_with_pin(root: &Dir, pin: &str) -> String {
+    let scratch = ScratchDir::create().expect("create a scratch deny-pin tree");
+    scratch
+        .directory
+        .write(
+            "Makefile",
+            root.read("Makefile").expect("read the repository Makefile"),
+        )
+        .expect("write the scratch Makefile");
+    scratch
+        .directory
+        .create_dir_all("tools/cargo-deny")
+        .expect("create the scratch pin directory");
+    scratch
+        .directory
+        .write("tools/cargo-deny/VERSION", format!("{pin}\n"))
+        .expect("write the scratch cargo-deny pin");
+    let output = Command::new("make")
+        .args(["-n", "-B", "deny", "CARGO=true"])
+        .current_dir(&scratch.path)
+        .env_remove("MAKEFLAGS")
+        .env_remove("MFLAGS")
+        .output()
+        .expect("inspect the resolved deny recipe");
+    assert!(
+        output.status.success(),
+        "make -n deny must be inspectable: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).expect("the deny recipe must be UTF-8")
+}
+
+/// Runs a workflow installer shell fragment against a recording fake Cargo in
+/// a scratch tree whose pin file carries `pin`, and returns the recorded
+/// arguments.
+fn installer_arguments(script: &str, pin: &str) -> Vec<String> {
+    let scratch = ScratchDir::create().expect("create a scratch installer tree");
+    scratch
+        .directory
+        .create_dir_all("tools/cargo-deny")
+        .expect("create the scratch pin directory");
+    scratch
+        .directory
+        .write("tools/cargo-deny/VERSION", format!("{pin}\n"))
+        .expect("write the scratch cargo-deny pin");
+    scratch
+        .directory
+        .write(
+            "cargo",
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$CARGO_LOG\"\n",
+        )
+        .expect("write the recording fake Cargo");
+    scratch
+        .directory
+        .set_permissions("cargo", Permissions::from_mode(0o700))
+        .expect("make the recording fake Cargo executable");
+    let log = scratch.path.join("cargo.log");
+    let path = format!("{}:/usr/bin:/bin", scratch.path);
+    let output = Command::new("bash")
+        .args(["-e", "-o", "pipefail", "-c", script])
+        .current_dir(&scratch.path)
+        .env("PATH", path)
+        .env("CARGO_LOG", &log)
+        .output()
+        .expect("run the hosted installer command in the shell");
+    assert!(
+        output.status.success(),
+        "the hosted installer command must reach Cargo: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    scratch
+        .directory
+        .read_to_string("cargo.log")
+        .expect("read the arguments passed to Cargo")
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Returns the `run` script of the hosted `Install cargo-deny` step.
+fn ci_deny_installer_command(ci: &Value) -> Option<String> {
+    let steps = ci
+        .get("jobs")?
+        .get("build-test")?
+        .get("steps")?
+        .as_array()?;
+    steps.iter().find_map(|step| {
+        let name = step.get("name")?.as_str()?;
+        (name == "Install cargo-deny")
+            .then(|| step.get("run")?.as_str().map(str::to_owned))
+            .flatten()
+    })
+}
+
+/// Owns a scratch directory and removes it when the fixture leaves scope.
+struct ScratchDir {
+    parent: Dir,
+    directory: Dir,
+    name: String,
+    path: Utf8PathBuf,
+}
+
+impl ScratchDir {
+    /// Creates an empty scratch directory under the system temporary directory.
+    fn create() -> std::io::Result<Self> {
+        let root = Utf8PathBuf::from_path_buf(std::env::temp_dir())
+            .map_err(|path| std::io::Error::other(format!("non-UTF-8 path: {}", path.display())))?;
+        let parent = Dir::open_ambient_dir(&root, ambient_authority())?;
+        let name = format!(
+            "peregrine-deny-pin-{}-{}",
+            std::process::id(),
+            NEXT_SCRATCH_ID.fetch_add(1, Ordering::Relaxed)
+        );
+        parent.create_dir(&name)?;
+        let directory = parent.open_dir(&name)?;
+        directory.set_permissions(".", Permissions::from_mode(0o700))?;
+        Ok(Self {
+            parent,
+            directory,
+            path: root.join(&name),
+            name,
+        })
+    }
+}
+
+impl Drop for ScratchDir {
+    fn drop(&mut self) { drop(self.parent.remove_dir_all(&self.name)); }
 }
 
 /// Assert that Cargo's `config get` output selects the *expected* backend.

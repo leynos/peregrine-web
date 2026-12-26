@@ -1,4 +1,13 @@
-//! Table cases for the manifest module.
+//! Table-driven cases for manifest extraction and declaration-form checks.
+//!
+//! This module is the test child of `manifest.rs`. It calls `parse_manifest`
+//! and `scan_manifest` over inline fixture manifests and asserts on the
+//! returned `ManifestScan` and diagnostics: accepted string and table
+//! declarations, every rejected declaration form and unreviewed key, the
+//! `features` rule on optional declarations and a `[features]` table, the
+//! rejected manifest sections, extraction from all three dependency tables,
+//! and the parse-failure diagnostic. Each rejection case names the crate or
+//! section, the `form` or `features` rule, and the offending key.
 
 use rstest::rstest;
 
@@ -79,6 +88,53 @@ fn rejects_unreviewed_declaration_forms(#[case] entry: &str, #[case] fragment: &
     assert!(
         rendered.contains(fragment) && rendered.contains("form"),
         "the diagnostic must name the form rule and {fragment:?}: {rendered}"
+    );
+}
+
+/// Each malformed table-form field and non-table dependency table names its
+/// crate or section, rule, and detail exactly.
+#[rstest]
+#[case::integer_version(
+    "[package]\nname = \"fixture\"\n[dependencies]\nhttp = { version = 1 }\n",
+    "dependencies.http: form: key `version` must be a string, found integer"
+)]
+#[case::string_features(
+    "[package]\nname = \"fixture\"\n[dependencies]\nhttp = { version = \"1.5.0\", features = \
+     \"std\" }\n",
+    "dependencies.http: form: key `features` must be an array of strings"
+)]
+#[case::non_string_feature_item(
+    "[package]\nname = \"fixture\"\n[dependencies]\nhttp = { version = \"1.5.0\", features = \
+     [\"std\", 1] }\n",
+    "dependencies.http: form: key `features` must be an array of strings"
+)]
+#[case::string_default_features(
+    "[package]\nname = \"fixture\"\n[dependencies]\nhttp = { version = \"1.5.0\", \
+     default-features = \"no\" }\n",
+    "dependencies.http: form: key `default-features` must be a boolean"
+)]
+#[case::omitted_version(
+    "[package]\nname = \"fixture\"\n[dependencies]\nhttp = { features = [\"std\"] }\n",
+    "dependencies.http: form: table declaration omits the `version` requirement"
+)]
+#[case::non_table_dependency_table(
+    "dependencies = \"x\"\n[package]\nname = \"fixture\"\n",
+    "dependencies: form: must be a table, found string"
+)]
+fn malformed_table_fields_and_dependency_tables_name_rule_and_detail(
+    #[case] source: &str,
+    #[case] expected: &str,
+) {
+    let scan = scan(source);
+    assert!(
+        scan.declarations.is_empty(),
+        "a rejected declaration must not be extracted: {:?}",
+        scan.declarations
+    );
+    let rendered = rendered_diagnostics(source);
+    assert!(
+        rendered.lines().any(|line| line == expected),
+        "expected the exact diagnostic {expected:?}: {rendered}"
     );
 }
 

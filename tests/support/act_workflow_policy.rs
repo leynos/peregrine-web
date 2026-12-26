@@ -1,4 +1,12 @@
 //! Exact known CI shell scripts, step guards, and environment contracts.
+//!
+//! This support module is a `#[path]` child of
+//! `tests/support/act_workflow_contract.rs`, itself a child of
+//! `tests/act_workflow.rs`. It pins each approved hosted CI step's `if`
+//! condition, `env`, and `run` script for the committed
+//! `.github/workflows/ci.yml`, including the cargo-deny installer and the
+//! `make deny` check, so any edited or unknown step is rejected before the
+//! workflow contract and the shell-command fixtures run.
 
 use serde_json::Value;
 

@@ -1,4 +1,12 @@
 //! Optional real-Act smoke over a fixture rewrite of the committed CI workflow.
+//!
+//! This support module is a `#[path]` child of `tests/act_workflow.rs`. It
+//! derives a fixture copy of `.github/workflows/ci.yml` that replaces only
+//! approved action references with local stand-ins, then optionally runs that
+//! copy under a real `act` so the hosted workflow's shell steps are checked
+//! against a runner rather than only against the static contract. The smoke
+//! stays optional and self-cleaning, and it validates the original action
+//! interfaces before constructing any fixture.
 
 use std::{
     io,

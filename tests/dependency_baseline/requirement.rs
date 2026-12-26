@@ -128,24 +128,6 @@ mod tests {
         );
     }
 
-    /// The table above mixes accepted and rejected shapes, so a classifier
-    /// returning one verdict for everything would fail it.
-    #[test]
-    fn requirement_table_is_not_vacuous() {
-        let shapes = ["1.2.3", "~1.2.3"];
-        let accepted = shapes
-            .iter()
-            .filter(|raw| classify_tag(raw) == Classified::Accepted);
-        let rejected = shapes
-            .iter()
-            .filter(|raw| classify_tag(raw) != Classified::Accepted);
-        assert_eq!(
-            (accepted.count(), rejected.count()),
-            (1, 1),
-            "the finite shape table must contain one accepted and one rejected shape"
-        );
-    }
-
     /// Checks the Display text names the requirement rule for diagnostics.
     #[test]
     fn violation_display_names_the_rule() {

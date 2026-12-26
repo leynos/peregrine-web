@@ -1,4 +1,16 @@
-//! Table cases for the records module.
+//! Table-driven cases for the in-manifest record checker.
+//!
+//! This module is the test child of `records.rs`. It drives
+//! `record_diagnostics` and the injected `used_by_diagnostics` helper in
+//! `records_paths.rs` over inline fixture manifests, so every diagnostic a
+//! contributor can meet is pinned by crate, section, and rule: an unrecorded
+//! declaration, an orphaned record, a missing or superfluous
+//! `feature-rationale`, a malformed record field or record table, an unknown
+//! record table, a non-table record or baseline, a `used-by` path the injected
+//! check rejects, and an unreadable manifest root. Fixture manifests are parsed
+//! and scanned with the `manifest.rs` helpers (`parse_manifest`,
+//! `scan_manifest`) before the record checker sees them, and path checks use
+//! the repository root unless a case supplies its own root.
 
 use camino::{Utf8Path, Utf8PathBuf};
 use rstest::rstest;
@@ -104,6 +116,82 @@ fn record_violations_name_crate_and_rule(#[case] body: &str, #[case] expected: &
     assert!(
         found.iter().any(|line| line.starts_with(expected)),
         "expected a diagnostic starting {expected:?}: {found:?}"
+    );
+}
+
+/// Each malformed record field or record table names its crate or section,
+/// rule, and detail exactly.
+#[rstest]
+#[case::empty_used_by(
+    "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
+     \"Bytes.\"\nused-by = []\n",
+    "dependencies.bytes: used-by: used-by must name at least one path"
+)]
+#[case::scalar_used_by(
+    "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
+     \"Bytes.\"\nused-by = \"src\"\n",
+    "dependencies.bytes: form: used-by must be an array of strings"
+)]
+#[case::integer_purpose(
+    "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
+     1\nused-by = [\"src\"]\n",
+    "dependencies.bytes: form: purpose must be a string"
+)]
+#[case::missing_purpose(
+    "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\nused-by = \
+     [\"src\"]\n",
+    "dependencies.bytes: record: record omits purpose"
+)]
+#[case::missing_used_by(
+    "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
+     \"Bytes.\"\n",
+    "dependencies.bytes: record: record omits used-by"
+)]
+#[case::empty_rationale(
+    "bytes = { version = \"1.12.1\", default-features = false \
+     }\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \"Bytes.\"\nused-by \
+     = [\"src\"]\nfeature-rationale = \"\"\n",
+    "dependencies.bytes: feature-rationale: feature-rationale must not be empty"
+)]
+#[case::integer_rationale(
+    "bytes = { version = \"1.12.1\", default-features = false \
+     }\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \"Bytes.\"\nused-by \
+     = [\"src\"]\nfeature-rationale = 1\n",
+    "dependencies.bytes: form: feature-rationale must be a string"
+)]
+#[case::unreviewed_key(
+    "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
+     \"Bytes.\"\nused-by = [\"src\"]\nowner = \"x\"\n",
+    "dependencies.bytes: form: unreviewed record key `owner`"
+)]
+#[case::unknown_table(
+    "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
+     \"Bytes.\"\nused-by = [\"src\"]\n[package.metadata.dependency-baseline.workspace]\nbytes = { \
+     purpose = \"Bytes.\", used-by = [\"src\"] }\n",
+    "workspace: form: unknown record table; use dependencies, dev-dependencies, or \
+     build-dependencies"
+)]
+#[case::non_table_record(
+    "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies]\nbytes = \"Bytes.\"\n",
+    "dependencies.bytes: form: record must be a table"
+)]
+#[case::non_table_record_table(
+    "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline]\ndependencies = \"x\"\n",
+    "dependencies: form: record table must be a table of records"
+)]
+#[case::non_table_baseline(
+    "bytes = \"1.12.1\"\n[package.metadata]\ndependency-baseline = \"x\"\n",
+    "dependency-baseline: form: must be a table of dependency-table records"
+)]
+fn malformed_record_and_table_shapes_name_rule_and_detail(
+    #[case] body: &str,
+    #[case] expected: &str,
+) {
+    let source = format!("[package]\nname = \"fixture\"\n[dependencies]\n{body}");
+    let found = diagnostics(&source);
+    assert!(
+        found.iter().any(|line| line == expected),
+        "expected the exact diagnostic {expected:?}: {found:?}"
     );
 }
 

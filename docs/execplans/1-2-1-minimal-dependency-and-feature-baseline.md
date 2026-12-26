@@ -376,6 +376,13 @@ Limits:
   configuration that would otherwise allow resolution, isolating the
   environment override; the 46-file tolerance overrun is recorded as D27 (see
   `Artefacts and notes`).
+- [x] (2026-12-26) Refreshed pre-merge assessment repair: record-rule and
+  manifest-rule table cases added for every uncovered branch, the two
+  self-referential non-vacuity tests removed, the cargo-deny pin contract made
+  behavioural (dry-run `deny` and hosted installer with real and mutated pins),
+  and module-level docs expanded for the two `*_cases.rs` modules,
+  `tests/support/build_tool_workflows.rs`, and the five
+  `tests/support/act_workflow_*.rs` modules (see `Artefacts and notes`).
 
 ## Surprises & discoveries
 
@@ -868,6 +875,28 @@ Limits:
   No `src/` file, runtime dependency, or unplanned functional scope was added,
   and all acceptance evidence is recorded. Recorded for reviewer visibility.
   Date/Author: 2026-12-25, implementation agent.
+- D28. Decision: address the refreshed pre-merge assessment on the `e6d7d5b`
+  candidate by closing the test-coverage and module-documentation gaps rather
+  than contesting them: add `rstest` table cases in
+  `tests/dependency_baseline/records_cases.rs` for every record and
+  record-table rule (empty and scalar `used-by`, integer `purpose`, omitted
+  `purpose` and `used-by`, empty and integer `feature-rationale`, unreviewed
+  key, unknown record table, non-table record, record table, and baseline) and
+  in `tests/dependency_baseline/manifest_cases.rs` for every malformed table
+  form and non-table dependency table; delete the two self-referential
+  non-vacuity tests (`requirement_table_is_not_vacuous` and
+  `shape_list_contains_accepted_and_rejected_shapes`) because the table cases
+  carry the non-vacuity argument; replace the literal-substring assertions in
+  `cargo_deny_pin_is_one_version_the_makefile_reads` with behavioural checks
+  that dry-run `make -n -B deny` in scratch trees with the real and a mutated
+  pin and run the hosted `Install cargo-deny` script against a recording fake
+  Cargo; and expand the module-level docs in the two `*_cases.rs` modules,
+  `tests/support/build_tool_workflows.rs`, and the five
+  `tests/support/act_workflow_*.rs` modules. Rationale: each gap was verified
+  against the source, the new cases fail when their matching branch is removed
+  or inverted, and the changes are test-only with no product or dependency
+  change; the tolerance overrun remains at 46 non-ExecPlan files (D27).
+  Date/Author: 2026-12-26, implementation agent.
 - D27. Decision: make the injected `used-by` path check fallible
   (`io::Result<bool>`), call `Dir::try_exists`, and report a check error as a
   distinct `cannot inspect path` diagnostic that preserves the I/O message;
@@ -1314,7 +1343,10 @@ context.
   E0583 (module file not found) before the support files exist.
 - Non-vacuity: every row names its expected verdict and, for rejections, the
   rule; the table includes at least one acceptance per form so that a
-  classifier rejecting everything fails.
+  classifier rejecting everything fails. `manifest_cases.rs` and
+  `records_cases.rs` table cases cover every declared form, record, and
+  manifest rule a contributor can meet, and each case was checked by a negative
+  control that removed or inverted its branch.
 
 `L-CLASSIFY`:
 
@@ -1327,10 +1359,13 @@ context.
 - Property: the verdict for the generated requirement equals the verdict for
   the same shape with numbers `1.2.3`.
 - Artefact: `tests/dependency_baseline/property.rs`.
-- Non-vacuity: a companion test asserts the shape list contains both accepted
-  and rejected shapes. Seeded fault: temporarily make the classifier reject
-  major version 0; the property must fail and shrink to a `0.x.y` case. Revert
-  it and delete any `proptest-regressions/` file the fault created.
+- Non-vacuity: the property's domain is the same finite shape list the table
+  above exercises, and the table includes accepted and rejected shapes, so a
+  classifier that accepts or rejects everything fails the table; the property
+  needs no companion list-inspection test. Seeded fault: temporarily make the
+  classifier reject major version 0; the property must fail and shrink to a
+  `0.x.y` case. Revert it and delete any `proptest-regressions/` file the fault
+  created.
 
 `INV-CARET`, `INV-FORM`, `INV-REGISTER`, `INV-NO-FEATURES` on the real
 repository:
@@ -1345,12 +1380,17 @@ repository:
   listing all 26 declarations as unrecorded; green after the records are
   written.
 - Non-vacuity: fixture cases must reject an unrecorded declaration, an orphan
-  record, an empty `purpose`, a `used-by` path that does not exist, a missing
-  `feature-rationale` for `default-features = false`, a missing one for an
-  explicit empty `features = []`, a superfluous one for a default declaration
-  with no `features` key, a crate present in both `dependencies` and
-  `dev-dependencies` with only one record, and an `optional` declaration; each
-  diagnostic names the crate and rule.
+  record, an empty `purpose`, an integer `purpose`, a record omitting `purpose`
+  or `used-by`, an empty or scalar `used-by`, an unreviewed record key, an
+  unknown record table, a non-table baseline, record table, or record, an empty
+  or integer `feature-rationale`, a `used-by` path that does not exist, a
+  missing `feature-rationale` for `default-features = false`, a missing one for
+  an explicit empty `features = []`, a superfluous one for a default
+  declaration with no `features` key, a crate present in both `dependencies` and
+  `dev-dependencies` with only one record, a non-table dependency table, a
+  table declaration omitting `version`, an integer `version`, a non-array
+  `features`, a non-boolean `default-features`, and an `optional` declaration;
+  each diagnostic names the crate and rule.
 
 The combined diagnostic report (D11):
 
@@ -1380,13 +1420,18 @@ The combined diagnostic report (D11):
   pinned in the R4 contract owners.
 - Evidence: `make deny` prints `bans ok, licenses ok, sources ok`; the first CI
   run on the pull request proves the cold-cache fetch on a fresh runner.
-- Non-vacuity: with a scratch copy of `deny.toml` passed through
-  `--config`, (a) omitting `Zlib`, a licence carried only by the development
-  dependency chain `rstest-bdd` to `hashbrown` to `foldhash`, must fail on
-  `foldhash`, proving development dependencies are checked; (b) omitting `MIT`
-  must fail on a runtime crate such as `bytes`. Run these before `EP-M4`,
-  because narrowing `rstest-bdd` may remove `foldhash`; if it is already gone,
-  pick another development-only licence from
+- Non-vacuity: `tests/build_toolchain_contract.rs` proves the pin is one
+  `SemVer` line read at run time: it dry-runs `make -n -B deny` in a scratch
+  tree with the real pin and with a mutated pin and asserts the resolved
+  preflight compares against each, and it runs the hosted `Install cargo-deny`
+  script against a recording fake Cargo in a scratch tree with the real and
+  mutated pins and asserts the resolved argument reflects each. With a scratch
+  copy of `deny.toml` passed through `--config`, (a) omitting `Zlib`, a licence
+  carried only by the development dependency chain `rstest-bdd` to `hashbrown`
+  to `foldhash`, must fail on `foldhash`, proving development dependencies are
+  checked; (b) omitting `MIT` must fail on a runtime crate such as `bytes`. Run
+  these before `EP-M4`, because narrowing `rstest-bdd` may remove `foldhash`;
+  if it is already gone, pick another development-only licence from
   `cargo deny --offline --locked list` and record the substitution. Discard the
   scratch files.
 
@@ -2123,6 +2168,54 @@ Focused on the candidate: dependency_baseline 62/62; dependency_floors 24/24
 Tolerance: 46 changed non-ExecPlan files against the 40 limit; D27 records
   the disposition (the extra files are test-only modules from the review
   repairs that obey the 400-line and argument limits)
+
+Refreshed pre-merge assessment repair evidence (2026-12-26, on the e6d7d5b
+candidate):
+
+```plaintext
+tests/dependency_baseline/records_cases.rs (12 new table cases):
+  empty_used_by, scalar_used_by, integer_purpose, missing_purpose,
+  missing_used_by, empty_rationale, integer_rationale, unreviewed_key,
+  unknown_table, non_table_record, non_table_record_table, non_table_baseline
+tests/dependency_baseline/manifest_cases.rs (6 new table cases):
+  integer_version, string_features, non_string_feature_item,
+  string_default_features, omitted_version, non_table_dependency_table
+tests/dependency_baseline/requirement.rs: requirement_table_is_not_vacuous removed
+tests/dependency_baseline/property.rs: shape_list_contains_accepted_and_rejected_shapes removed
+tests/build_toolchain_contract.rs: cargo_deny_pin_is_one_version_the_makefile_reads
+  excludes the hosted installer from the literal-substring checks by
+  replacing them with:
+  - scratch trees with the real 0.20.2 pin and a 0.0.0-mutation pin, running
+    `make -n -B deny` and asserting the resolved preflight compares against
+    each pin
+  - a scratch tree with a recording fake Cargo, running the hosted
+    `Install cargo-deny` step script and asserting the resolved argument
+    is `cargo-deny@<pin>` for the real and mutated pins
+Module-level docs expanded: records_cases.rs, manifest_cases.rs,
+  tests/support/build_tool_workflows.rs (committed_workflow and suite
+  detection named; shared by build_tool_workflows.rs and floors.rs), and
+  act_workflow_command.rs, act_workflow_policy.rs, act_workflow_policy_tests.rs,
+  act_workflow_route_tests.rs, act_workflow_smoke.rs
+Negative controls (scratch mutations of records.rs and manifest.rs, reverted):
+  each of the 18 new cases fails when its matching branch is removed or
+  inverted (empty used-by accepted, scalar used-by coerced, integer purpose
+  accepted, omitted purpose/used-by accepted, empty/integer rationale
+  accepted, unreviewed key owner accepted, unknown table skipped, non-table
+  record/baseline branch removed, integer version accepted, string features
+  accepted, non-string feature item dropped, string default-features ignored,
+  omitted version ignored, non-table dependency table branch removed)
+Focused on the candidate: dependency_baseline 78/78 (was 62), nextest
+  build_toolchain_contract 5/5
+Full local gates on the candidate (sequential; logs
+  /tmp/<gate>-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline-8.out):
+  check-fmt exit 0 (39 files unchanged); lint exit 0 (rustdoc, Clippy -D
+  warnings, Whitaker); test exit 0 (496 tests run: 496 passed, 1 skipped; 26
+  doctests); deny exit 0 (bans ok, licenses ok, sources ok);
+  check-dependency-floors exit 0 (25 verified-floor lines: 6 dependencies, 19
+  dev-dependencies); markdownlint exit 0 (0 issues; spelling gate clean);
+  nixie exit 0
+Tolerance: 46 changed non-ExecPlan files against the 40 limit; D27 records
+  the disposition (unchanged; no new files)
 ```
 
 ## Interfaces and dependencies
@@ -2191,6 +2284,20 @@ New Make targets: `deny`, `check-dependency-floors`. New files: `deny.toml`,
 `docs/adrs/adr-0008-dependency-and-licence-baseline.md`.
 
 ## Revision note
+
+- 2026-12-26: refreshed pre-merge assessment repair. Added table cases in
+  `tests/dependency_baseline/records_cases.rs` and
+  `tests/dependency_baseline/manifest_cases.rs` for every record and manifest
+  rule the assessment found uncovered; removed the two self-referential
+  non-vacuity tests and updated the `L-CLASSIFY` and `INV-CARET`/`INV-FORM`/
+  `INV-REGISTER` non-vacuity notes to rely on the table cases; made
+  `cargo_deny_pin_is_one_version_the_makefile_reads` behavioural (dry-run
+  `deny` and hosted installer with the real and a mutated pin) and recorded the
+  behavioural check in `INV-LICENCE`; expanded module-level docs in the two
+  `*_cases.rs` modules, `tests/support/build_tool_workflows.rs`, and the five
+  `tests/support/act_workflow_*.rs` modules. Added D28, the repair evidence
+  block, and the progress entry. No approved scope changed and the tolerance
+  count is unchanged at 46 non-ExecPlan files.
 
 - 2026-12-25: ExecPlan-assessment repair. Made the injected `used-by` path
   check fallible (`io::Result<bool>`) and backed it with `Dir::try_exists`, so

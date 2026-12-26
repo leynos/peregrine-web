@@ -1,4 +1,15 @@
-//! Contract tests for build-tool provisioning across reachable workflow suites.
+//! Shared helpers for evaluating build-tool provisioning in committed workflows.
+//!
+//! This support module is a `#[path]` child of `tests/build_tool_workflows.rs`
+//! and is shared with its `floors.rs` child module. It parses workflow documents
+//! through the strict `workflow_yaml` parser (`workflow`), discovers every
+//! committed workflow under `.github/workflows` (`workflows`), and reads one by
+//! file name (`committed_workflow`). The suite-detection helpers classify
+//! runner labels, matrix values, Make goals, Cargo invocations, and shell lines
+//! to decide whether a job reaches a test suite (`workflow_violations`), so the
+//! behavioural cases can assert that every reachable Linux suite is installed
+//! with the pinned build tools before its first test command, and that a
+//! mutation-workflow suite keeps its own ordered setup.
 
 use std::error::Error;
 

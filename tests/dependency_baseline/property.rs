@@ -8,7 +8,7 @@
 
 use proptest::{prelude::*, sample::select};
 
-use super::requirement::{Classified, classify_tag};
+use super::requirement::classify_tag;
 
 /// One requirement shape as a template and its canonical representative.
 #[derive(Clone, Copy, Debug)]
@@ -147,30 +147,6 @@ proptest! {
             generated,
             case.shape.template,
             case.shape.canonical,
-        );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    //! Unit checks for the requirement-classification property.
-
-    use super::{Classified, SHAPES};
-    use crate::requirement::classify_tag;
-
-    /// The shape list must mix accepted and rejected shapes, so rejecting or
-    /// accepting everything cannot satisfy the property.
-    #[test]
-    fn shape_list_contains_accepted_and_rejected_shapes() {
-        let accepted = SHAPES
-            .iter()
-            .filter(|shape| classify_tag(shape.canonical) == Classified::Accepted)
-            .count();
-        let rejected = SHAPES.len() - accepted;
-        assert!(
-            accepted > 0 && rejected > 0,
-            "the shape list must contain both accepted ({accepted}) and rejected ({rejected}) \
-             shapes"
         );
     }
 }

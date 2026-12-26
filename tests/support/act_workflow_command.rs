@@ -1,4 +1,13 @@
 //! Execute committed workflow shell scripts with a recording Make command.
+//!
+//! This support module is a `#[path]` child of `tests/act_workflow.rs`. It runs
+//! the unchanged `run:` scripts of the hosted CI and manual Act workflows from
+//! `.github/workflows/ci.yml` and `.github/workflows/act-validation.yml`
+//! through a scratch `make` executable that records its working directory,
+//! environment, and argument vector, so the tests can prove which Make target
+//! each step reaches and that a failed step fails closed. It models each
+//! step's environment explicitly rather than inheriting ambient overrides, and
+//! removes the scratch directory after every read.
 
 use std::{
     io,
