@@ -75,53 +75,41 @@ fn recorded_declaration_passes_or_fails(#[case] body: &str, #[case] expected_emp
      \"Bytes.\"\nused-by = \
      [\"src\"]\n[package.metadata.dependency-baseline.dependencies.ghost]\npurpose = \
      \"Ghost.\"\nused-by = [\"src\"]\n",
-    "dependencies.ghost: orphan:"
+    "dependencies.ghost: orphan: record names no declared dependency"
 )]
 #[case::empty_purpose(
     "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
      \"\"\nused-by = [\"src\"]\n",
-    "dependencies.bytes: record:"
+    "dependencies.bytes: record: purpose must not be empty"
 )]
 #[case::missing_path(
     "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
      \"Bytes.\"\nused-by = [\"no/such/path\"]\n",
-    "dependencies.bytes: used-by:"
+    "dependencies.bytes: used-by: path `no/such/path` does not exist"
 )]
 #[case::missing_rationale(
     "bytes = { version = \"1.12.1\", default-features = false \
      }\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \"Bytes.\"\nused-by \
      = [\"src\"]\n",
-    "dependencies.bytes: feature-rationale:"
+    "dependencies.bytes: feature-rationale: customized features require a feature-rationale"
 )]
 #[case::superfluous_rationale(
     "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
      \"Bytes.\"\nused-by = [\"src\"]\nfeature-rationale = \"None needed.\"\n",
-    "dependencies.bytes: feature-rationale:"
+    "dependencies.bytes: feature-rationale: feature-rationale is present for a default declaration"
 )]
 #[case::empty_features_missing_rationale(
     "bytes = { version = \"1.12.1\", features = [] \
      }\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \"Bytes.\"\nused-by \
      = [\"src\"]\n",
-    "dependencies.bytes: feature-rationale:"
+    "dependencies.bytes: feature-rationale: customized features require a feature-rationale"
 )]
 #[case::two_tables_one_record(
     "bytes = \"1.12.1\"\n[dev-dependencies]\nbytes = \
      \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
      \"Bytes.\"\nused-by = [\"src\"]\n",
-    "dev-dependencies.bytes: unrecorded:"
+    "dev-dependencies.bytes: unrecorded: declaration has no dependency-baseline record"
 )]
-fn record_violations_name_crate_and_rule(#[case] body: &str, #[case] expected: &str) {
-    let source = format!("[package]\nname = \"fixture\"\n[dependencies]\n{body}");
-    let found = diagnostics(&source);
-    assert!(
-        found.iter().any(|line| line.starts_with(expected)),
-        "expected a diagnostic starting {expected:?}: {found:?}"
-    );
-}
-
-/// Each malformed record field or record table names its crate or section,
-/// rule, and detail exactly.
-#[rstest]
 #[case::empty_used_by(
     "bytes = \"1.12.1\"\n[package.metadata.dependency-baseline.dependencies.bytes]\npurpose = \
      \"Bytes.\"\nused-by = []\n",
@@ -183,7 +171,7 @@ fn record_violations_name_crate_and_rule(#[case] body: &str, #[case] expected: &
     "bytes = \"1.12.1\"\n[package.metadata]\ndependency-baseline = \"x\"\n",
     "dependency-baseline: form: must be a table of dependency-table records"
 )]
-fn malformed_record_and_table_shapes_name_rule_and_detail(
+fn each_record_violation_is_reported_with_its_exact_diagnostic(
     #[case] body: &str,
     #[case] expected: &str,
 ) {

@@ -883,8 +883,11 @@ Limits:
   `purpose` and `used-by`, empty and integer `feature-rationale`, unreviewed
   key, unknown record table, non-table record, record table, and baseline) and
   in `tests/dependency_baseline/manifest_cases.rs` for every malformed table
-  form and non-table dependency table; delete the two self-referential
-  non-vacuity tests (`requirement_table_is_not_vacuous` and
+  form and non-table dependency table, extending the existing
+  `record_violations_name_crate_and_rule` table so one function asserts the
+  exact diagnostic for every record rule (avoiding CodeScene's duplication
+  finding); delete the two self-referential non-vacuity tests
+  (`requirement_table_is_not_vacuous` and
   `shape_list_contains_accepted_and_rejected_shapes`) because the table cases
   carry the non-vacuity argument; replace the literal-substring assertions in
   `cargo_deny_pin_is_one_version_the_makefile_reads` with behavioural checks
@@ -894,9 +897,10 @@ Limits:
   `tests/support/build_tool_workflows.rs`, and the five
   `tests/support/act_workflow_*.rs` modules. Rationale: each gap was verified
   against the source, the new cases fail when their matching branch is removed
-  or inverted, and the changes are test-only with no product or dependency
-  change; the tolerance overrun remains at 46 non-ExecPlan files (D27).
-  Date/Author: 2026-12-26, implementation agent.
+  or inverted, CodeScene's duplication finding on the new parallel table was
+  resolved by merging it into the existing table, and the changes are test-only
+  with no product or dependency change; the tolerance overrun remains at 46
+  non-ExecPlan files (D27). Date/Author: 2026-12-26, implementation agent.
 - D27. Decision: make the injected `used-by` path check fallible
   (`io::Result<bool>`), call `Dir::try_exists`, and report a check error as a
   distinct `cannot inspect path` diagnostic that preserves the I/O message;
@@ -2173,10 +2177,13 @@ Refreshed pre-merge assessment repair evidence (2026-12-26, on the e6d7d5b
 candidate):
 
 ```plaintext
-tests/dependency_baseline/records_cases.rs (12 new table cases):
+tests/dependency_baseline/records_cases.rs (record_violations_name_crate_and_rule
+  extended from 7 to 19 exact-diagnostic cases):
   empty_used_by, scalar_used_by, integer_purpose, missing_purpose,
   missing_used_by, empty_rationale, integer_rationale, unreviewed_key,
   unknown_table, non_table_record, non_table_record_table, non_table_baseline
+  (the 7 earlier cases tightened from rule prefixes to exact diagnostics; one
+  table keeps CodeScene code health at 10 and avoids the duplication finding)
 tests/dependency_baseline/manifest_cases.rs (6 new table cases):
   integer_version, string_features, non_string_feature_item,
   string_default_features, omitted_version, non_table_dependency_table
@@ -2197,13 +2204,15 @@ Module-level docs expanded: records_cases.rs, manifest_cases.rs,
   act_workflow_command.rs, act_workflow_policy.rs, act_workflow_policy_tests.rs,
   act_workflow_route_tests.rs, act_workflow_smoke.rs
 Negative controls (scratch mutations of records.rs and manifest.rs, reverted):
-  each of the 18 new cases fails when its matching branch is removed or
-  inverted (empty used-by accepted, scalar used-by coerced, integer purpose
-  accepted, omitted purpose/used-by accepted, empty/integer rationale
-  accepted, unreviewed key owner accepted, unknown table skipped, non-table
+  each of the 18 cases fails when its matching branch is removed or inverted
+  (empty used-by accepted, scalar used-by coerced, integer purpose accepted,
+  omitted purpose/used-by accepted, empty/integer rationale accepted,
+  unreviewed key owner accepted, unknown table skipped, non-table
   record/baseline branch removed, integer version accepted, string features
   accepted, non-string feature item dropped, string default-features ignored,
-  omitted version ignored, non-table dependency table branch removed)
+  omitted version ignored, non-table dependency table branch removed); the
+  12 record controls were re-run after merging the tables into
+  record_violations_name_crate_and_rule and all 12 still fail as expected
 Focused on the candidate: dependency_baseline 78/78 (was 62), nextest
   build_toolchain_contract 5/5
 Full local gates on the candidate (sequential; logs
@@ -2214,6 +2223,16 @@ Full local gates on the candidate (sequential; logs
   check-dependency-floors exit 0 (25 verified-floor lines: 6 dependencies, 19
   dev-dependencies); markdownlint exit 0 (0 issues; spelling gate clean);
   nixie exit 0
+CodeScene repair (the cabd23e hosted CodeScene check reported code duplication
+  between two parallel record tables; the tables are merged into
+  record_violations_name_crate_and_rule, cs delta c2a53ce reports no issues):
+  full local gates re-run sequentially on the merged tree (logs
+  /tmp/<gate>-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline-9.out,
+  test at -9-2.out after an observation-limit interruption): check-fmt exit 0
+  (39 files unchanged); lint exit 0; test exit 0 (496 tests run: 496 passed,
+  1 skipped; 26 doctests); deny exit 0; check-dependency-floors exit 0 (25
+  verified-floor lines: 6 dependencies, 19 dev-dependencies); markdownlint
+  exit 0 (0 issues; spelling gate clean); nixie exit 0
 Tolerance: 46 changed non-ExecPlan files against the 40 limit; D27 records
   the disposition (unchanged; no new files)
 ```
@@ -2296,8 +2315,12 @@ New Make targets: `deny`, `check-dependency-floors`. New files: `deny.toml`,
   behavioural check in `INV-LICENCE`; expanded module-level docs in the two
   `*_cases.rs` modules, `tests/support/build_tool_workflows.rs`, and the five
   `tests/support/act_workflow_*.rs` modules. Added D28, the repair evidence
-  block, and the progress entry. No approved scope changed and the tolerance
-  count is unchanged at 46 non-ExecPlan files.
+  block, and the progress entry. The hosted CodeScene check on the first
+  candidate reported code duplication between two parallel record tables, so
+  the new cases were merged into `record_violations_name_crate_and_rule` (exact
+  diagnostics throughout), D28 and the evidence block were updated, and the
+  gates were re-run. No approved scope changed and the tolerance count is
+  unchanged at 46 non-ExecPlan files.
 
 - 2026-12-25: ExecPlan-assessment repair. Made the injected `used-by` path
   check fallible (`io::Result<bool>`) and backed it with `Dir::try_exists`, so
