@@ -185,6 +185,11 @@ fn each_record_violation_is_reported_with_its_exact_diagnostic(
 
 /// An invalid record reports its own field error and does not also receive a
 /// feature-rationale diagnostic based on the discarded contents.
+///
+/// The declaration customizes features while the record omits the required
+/// rationale, so a checker that continued with the invalid record's contents
+/// would report `customized features require a feature-rationale`; the exact
+/// diagnostic set proves it stops at the purpose error.
 #[test]
 fn invalid_record_skips_content_checks() {
     let source = concat!(
@@ -195,7 +200,6 @@ fn invalid_record_skips_content_checks() {
         "[package.metadata.dependency-baseline.dependencies.bytes]\n",
         "purpose = \"\"\n",
         "used-by = [\"src\"]\n",
-        "feature-rationale = \"Defaults are unused.\"\n",
     );
     let found = diagnostics(source);
     assert_eq!(

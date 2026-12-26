@@ -12,6 +12,7 @@ Install Git, GNU Make, Bash, and rustup. The installer also needs `curl`,
 Install Clang on that host for the native build. From a checkout, install the
 pinned build tools and check that the host is ready:
 
+<!-- tested-example: install-build-tools -->
 ```sh
 make install-build-tools
 make check-build-tools
@@ -46,12 +47,14 @@ Install it under the configured build-tools prefix (`BUILD_TOOLS_PREFIX`,
 default `~/.local`) with `cargo binstall`; when `cargo-binstall` is not
 installed, use the pinned `cargo install` command instead:
 
+<!-- tested-example: cargo-deny-binstall -->
 ```sh
 cargo binstall --no-confirm --locked \
   --root "${BUILD_TOOLS_PREFIX:-$HOME/.local}" \
   "cargo-deny@$(cat tools/cargo-deny/VERSION)"
 ```
 
+<!-- tested-example: cargo-deny-install -->
 ```sh
 cargo install --locked \
   --root "${BUILD_TOOLS_PREFIX:-$HOME/.local}" \
@@ -102,7 +105,6 @@ that builds one public and one protected resource with injected dependencies,
 checks each outcome programmatically, and exits zero when the observations hold:
 
 <!-- tested-example: resource-policy-spike-example -->
-
 ```sh
 cargo run --example resource_policy_spike
 ```
@@ -136,7 +138,6 @@ cross-tenant, missing, malformed, badly identified, and anonymous requests
 against every arm, and exits zero only when the arms agree:
 
 <!-- tested-example: service-injection-example -->
-
 ```sh
 cargo run --example service_injection
 ```

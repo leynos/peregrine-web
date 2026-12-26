@@ -61,14 +61,28 @@ const FAKE_CARGO: &str = concat!(
     "esac\n",
 );
 
-/// Stub Git reporting the fixture manifest and any extra tracked paths.
+/// Stub Git modelling `ls-files -c`, `-o`, and `--exclude-standard`: tracked
+/// paths are `Cargo.toml` and `FLOORS_EXTRA_TRACKED`, untracked paths are
+/// `FLOORS_UNTRACKED`, and `FLOORS_IGNORED` is listed only without
+/// `--exclude-standard`.
 const FAKE_GIT: &str = concat!(
     "#!/bin/sh\n",
     "case \"$1\" in\n",
     "  ls-files)\n",
-    "    printf 'Cargo.toml\\0'\n",
-    "    for path in ${FLOORS_EXTRA_TRACKED:-}; do printf '%s\\0' \"$path\"; done\n",
-    "    ;;\n",
+    "    flags=''; exclude=0\n",
+    "    for arg in \"$@\"; do case \"$arg\" in\n",
+    "      --exclude-standard) exclude=1 ;;\n",
+    "      -*) flags=\"$flags${arg#-}\" ;;\n",
+    "    esac; done\n",
+    "    case \"$flags\" in *c*) printf 'Cargo.toml\\0'\n",
+    "      for p in ${FLOORS_EXTRA_TRACKED:-}; do printf '%s\\0' \"$p\"; done ;;\n",
+    "    esac\n",
+    "    case \"$flags\" in *o*)\n",
+    "      for p in ${FLOORS_UNTRACKED:-}; do printf '%s\\0' \"$p\"; done\n",
+    "      if [ \"$exclude\" = 0 ]; then\n",
+    "        for p in ${FLOORS_IGNORED:-}; do printf '%s\\0' \"$p\"; done\n",
+    "      fi ;;\n",
+    "    esac ;;\n",
     "  *) exit 1 ;;\n",
     "esac\n",
 );
@@ -98,6 +112,11 @@ pub(super) struct RunOptions {
     pub(super) cargo_net_offline: Option<&'static str>,
     /// Extra tracked paths the stub Git lists, space separated.
     pub(super) extra_tracked: &'static str,
+    /// Untracked paths the stub Git lists only when `-o` is requested.
+    pub(super) untracked: &'static str,
+    /// Ignored paths the stub Git lists only for `-o` without
+    /// `--exclude-standard`.
+    pub(super) ignored: &'static str,
 }
 
 /// Which dependency table a fixture dependency is declared in.
@@ -317,7 +336,9 @@ impl FloorsFixture {
             .env("HOME", &self.scratch_path)
             .env("FLOORS_METADATA", self.metadata_path.as_str())
             .env("FLOORS_TRACE", self.trace_path.as_str())
-            .env("FLOORS_EXTRA_TRACKED", options.extra_tracked);
+            .env("FLOORS_EXTRA_TRACKED", options.extra_tracked)
+            .env("FLOORS_UNTRACKED", options.untracked)
+            .env("FLOORS_IGNORED", options.ignored);
         for (name, value) in [
             ("FLOORS_ROOT_NET_OFFLINE", options.root_net_offline),
             ("FLOORS_TREE_NET_OFFLINE", options.tree_net_offline),
@@ -327,14 +348,20 @@ impl FloorsFixture {
                 command.env(name, offline);
             }
         }
-        let output = command.output()?;
-        Ok(output)
+        Ok(command.output()?)
     }
 
     /// Writes a file into the fixture repository.
     pub(super) fn write_file(&self, path: &str, contents: &str) -> Read<()> {
         let scratch = self.parent.open_dir(&self.name)?;
         scratch.open_dir("repo")?.write(path, contents)?;
+        Ok(())
+    }
+
+    /// Creates a directory in the fixture repository.
+    pub(super) fn create_dir(&self, path: &str) -> Read<()> {
+        let scratch = self.parent.open_dir(&self.name)?;
+        scratch.open_dir("repo")?.create_dir_all(path)?;
         Ok(())
     }
 
@@ -350,7 +377,7 @@ impl FloorsFixture {
     pub(super) fn tree_path_exists(&self, path: &str) -> Read<bool> {
         let scratch = self.parent.open_dir(&self.name)?;
         let tree = scratch.open_dir("repo/target/dependency-floors/tree")?;
-        Ok(tree.exists(path))
+        Ok(tree.try_exists(path)?)
     }
 
     /// Returns whether a path in the copied scratch tree is a symbolic link.

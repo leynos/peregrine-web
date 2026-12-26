@@ -234,6 +234,10 @@ compact and omits build output such as `target/`.
   metadata, covering the floor comparison, dependency-table reporting, the
   offline guard, the worktree copy, and their diagnostics without a network
   fetch. The child modules belong to that binary and are not shared support.
+- `tests/support/tested_examples.rs` and `tests/users_guide_examples.rs`: Load
+  the `<!-- tested-example: <identifier> -->` fences from `docs/users-guide.md`
+  and exercise each marked command against recording stub `make` and `cargo`
+  executables.
 - `tests/stub.rs`: Keeps the generated test directory valid until real tests
   replace it.
 - `tools/mold/`: Pins the supported `mold` release and archive checksums.

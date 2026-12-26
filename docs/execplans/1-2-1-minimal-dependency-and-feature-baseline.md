@@ -383,6 +383,20 @@ Limits:
   and module-level docs expanded for the two `*_cases.rs` modules,
   `tests/support/build_tool_workflows.rs`, and the five
   `tests/support/act_workflow_*.rs` modules (see `Artefacts and notes`).
+- [x] (2026-12-26) Second refreshed pre-merge assessment repair: the floor
+  script's copy stage is covered — the stub Git models `ls-files` flags, and
+  worktree cases assert that `.cargo/` is excluded from the scratch tree and
+  that untracked non-ignored files are copied while ignored files are not (see
+  `Artefacts and notes`).
+- [x] (2026-12-26) Formal-review repair (review 6513745594): the cargo-deny
+  preflight contract executes the real `make deny` recipe against a recording
+  stub Cargo for matching and mismatched versions with the real and a mutated
+  pin (helpers split into `tests/build_toolchain_contract/deny.rs`);
+  `invalid_record_skips_content_checks` omits `feature-rationale`;
+  `tree_path_exists` uses `try_exists` with a propagation case; and the
+  users-guide fences are marked and exercised from the shipped document through
+  the shared `tests/support/tested_examples.rs` loader and
+  `tests/users_guide_examples.rs` (see `Artefacts and notes`).
 
 ## Surprises & discoveries
 
@@ -573,6 +587,15 @@ Limits:
   (228 with the root) at `EP-M3`; the six packages `proptest`'s `fork`,
   `timeout`, and `bit-set` features pulled in are absent there too. Impact: the
   baseline record states 221 rather than 227.
+- Observation (2026-12-26): the new tested-example loader requires the marker
+  on the line immediately before the fence, so the two existing markers in
+  `docs/users-guide.md` lost the blank line between marker and fence; both
+  `mdtablefix` and `markdownlint` accept the adjacent form. `make -n -B deny`
+  recipe text cannot prove the version condition, so the preflight contract now
+  executes the recipe against a recording stub Cargo. Impact: D30 records the
+  repair and the 49-file tolerance; the loader is scoped to
+  `docs/users-guide.md` because other contributor-facing guides still carry
+  unmarked fences.
 
 ## Decision log
 
@@ -902,6 +925,53 @@ Limits:
   resolved by merging it into the existing table, and the changes are test-only
   with no product or dependency change; the tolerance overrun remains at 46
   non-ExecPlan files (D27). Date/Author: 2026-12-26, implementation agent.
+- D29. Decision: address the second refreshed pre-merge assessment's one error
+  (`Testing (Overall)`) by covering the floor script's copy stage rather than
+  contesting it. `tests/support/dependency_floors.rs` now models the stub Git
+  `ls-files` arguments (`-c`, `-o`, `--exclude-standard`) with `untracked` and
+  `ignored` run options and a `create_dir` helper, so a case can list an
+  untracked non-ignored path and an ignored path separately from tracked paths.
+  `tests/dependency_floors/worktree.rs` adds two cases:
+  `cargo_directory_is_excluded_from_the_scratch_tree` (a `.cargo/config.toml`
+  listed by Git must not appear in the scratch tree while a tracked file
+  remains) and `untracked_files_are_copied_and_ignored_files_are_not` (an
+  untracked non-ignored file is copied and an ignored file is not). Rationale:
+  removing the `grep -zv '^\.cargo/'` filter or changing `-co` to `-c`, or
+  dropping `--exclude-standard`, previously left every test passing; each new
+  case fails under its matching mutation, the changes are test-only with no
+  product or dependency change, and the non-ExecPlan file count is unchanged at
+  46 (D27). Date/Author: 2026-12-26, implementation agent.
+- D30. Decision: address formal review 6513745594 by making the cargo-deny
+  preflight behavioural, making the invalid-record fixture expose continued
+  content checks, propagating scratch-tree inspection errors, and marking and
+  exercising the users-guide examples.
+  `cargo_deny_pin_is_one_version_the_makefile_reads` now runs the real
+  `make deny` recipe against a recording stub Cargo for matching and mismatched
+  versions under both the real pin and a `0.0.0-mutation` pin, asserting the
+  `build-tools: cargo-deny <pin> is required` diagnostic and that the policy
+  check runs only on a match; the helpers moved to
+  `tests/build_toolchain_contract/deny.rs` to keep both files under 400 lines.
+  `invalid_record_skips_content_checks` omits `feature-rationale` so the
+  customized declaration would require one if content checks ran;
+  `tree_path_exists` uses `Dir::try_exists` and a new
+  `scratch_tree_inspection_errors_are_propagated` case checks that an
+  inspection failure is returned rather than read as absence. All five fences in
+  `docs/users-guide.md` now carry markers immediately above them, with the
+  three new identifiers `install-build-tools`, `cargo-deny-binstall`, and
+  `cargo-deny-install`; `tests/support/tested_examples.rs` is a shared loader
+  that rejects unmarked, unterminated, missing-identifier, duplicate, and
+  unpaired markers, and `tests/users_guide_examples.rs` loads the shipped guide
+  and runs every marked shell body against recording stub `make` and `cargo`
+  executables, including the default `$HOME/.local` prefix and a mutated pin.
+  Rationale: each finding was verified against current code; the previous
+  recipe-text assertions passed even with an inverted condition, and the old
+  fixture supplied the rationale that would have exposed content checks. The
+  three added files (`tests/build_toolchain_contract/deny.rs`,
+  `tests/support/tested_examples.rs`, `tests/users_guide_examples.rs`) are
+  test-only, required by the 400-line file limit and the shared-loader rule,
+  and raise the changed non-ExecPlan file count from 46 to 49 against the
+  40-file limit (D27 recorded 46); record this tolerance for reviewer
+  visibility. Date/Author: 2026-12-26, implementation agent.
 - D27. Decision: make the injected `used-by` path check fallible
   (`io::Result<bool>`), call `Dir::try_exists`, and report a check error as a
   distinct `cannot inspect path` diagnostic that preserves the I/O message;
@@ -1426,19 +1496,20 @@ The combined diagnostic report (D11):
 - Evidence: `make deny` prints `bans ok, licenses ok, sources ok`; the first CI
   run on the pull request proves the cold-cache fetch on a fresh runner.
 - Non-vacuity: `tests/build_toolchain_contract.rs` proves the pin is one
-  `SemVer` line read at run time: it dry-runs `make -n -B deny` in a scratch
-  tree with the real pin and with a mutated pin and asserts the resolved
-  preflight compares against each, and it runs the hosted `Install cargo-deny`
-  script against a recording fake Cargo in a scratch tree with the real and
-  mutated pins and asserts the resolved argument reflects each. With a scratch
-  copy of `deny.toml` passed through `--config`, (a) omitting `Zlib`, a licence
-  carried only by the development dependency chain `rstest-bdd` to `hashbrown`
-  to `foldhash`, must fail on `foldhash`, proving development dependencies are
-  checked; (b) omitting `MIT` must fail on a runtime crate such as `bytes`. Run
-  these before `EP-M4`, because narrowing `rstest-bdd` may remove `foldhash`;
-  if it is already gone, pick another development-only licence from
-  `cargo deny --offline --locked list` and record the substitution. Discard the
-  scratch files.
+  `SemVer` line read at run time: it runs the real `make deny` recipe in a
+  scratch tree against a recording stub Cargo, accepting the pin's version and
+  rejecting a mismatch (reporting `build-tools: cargo-deny <pin> is required`
+  before the policy check) for both the real and a mutated pin, and it runs the
+  hosted `Install cargo-deny` script against a recording fake Cargo in a
+  scratch tree with the real and mutated pins and asserts the resolved argument
+  reflects each. With a scratch copy of `deny.toml` passed through `--config`,
+  (a) omitting `Zlib`, a licence carried only by the development dependency
+  chain `rstest-bdd` to `hashbrown` to `foldhash`, must fail on `foldhash`,
+  proving development dependencies are checked; (b) omitting `MIT` must fail on
+  a runtime crate such as `bytes`. Run these before `EP-M4`, because narrowing
+  `rstest-bdd` may remove `foldhash`; if it is already gone, pick another
+  development-only licence from `cargo deny --offline --locked list` and record
+  the substitution. Discard the scratch files.
 
 `INV-FLOOR`:
 
@@ -1459,6 +1530,14 @@ The combined diagnostic report (D11):
   pass and reject an inverted comparison, a removed pre-release check, and a
   skipped optional dependency, and assert the per-dependency report order and
   its absence on failure.
+- Non-vacuity (copy stage): the stub Git models `ls-files -c`, `-o`, and
+  `--exclude-standard`, so `cargo_directory_is_excluded_from_the_scratch_tree`
+  fails when the `grep -zv '^\.cargo/'` filter is removed, and
+  `untracked_files_are_copied_and_ignored_files_are_not` fails when `-co`
+  becomes `-c` or `--exclude-standard` is dropped. The fixture's
+  `tree_path_exists` uses `Dir::try_exists`, so
+  `scratch_tree_inspection_errors_are_propagated` fails if an inspection error
+  is read as absence.
 - Non-vacuity: in a scratch edit of the working tree, never committed:
   (a) lower a floor below a version some other package requires (candidate:
   `serde = "1.0.100"`, which `serde_json` is expected to lift; confirm by
@@ -2241,6 +2320,103 @@ Tolerance: 46 changed non-ExecPlan files against the 40 limit; D27 records
   the disposition (unchanged; no new files)
 ```
 
+Copy-stage and formal-review repair evidence (2026-12-26, on the candidate for
+review 6513745594):
+
+```plaintext
+Copy-stage coverage (D29):
+  tests/support/dependency_floors.rs: the stub Git parses `ls-files` flags
+  (`-c`, `-o`, `--exclude-standard`): tracked paths are Cargo.toml plus
+  FLOORS_EXTRA_TRACKED, untracked paths are FLOORS_UNTRACKED when `-o` is
+  present, and FLOORS_IGNORED appears only for `-o` without
+  `--exclude-standard`; RunOptions carries `untracked` and `ignored`, and
+  FloorsFixture::create_dir creates a directory in the fixture
+  tests/dependency_floors/worktree.rs:
+  - cargo_directory_is_excluded_from_the_scratch_tree: a tracked
+    `.cargo/config.toml` is absent from the scratch tree while `kept.txt`
+    is present
+  - untracked_files_are_copied_and_ignored_files_are_not: `untracked.txt`
+    is copied and `ignored.txt` is absent
+  - scratch_tree_inspection_errors_are_propagated: a file `blocker` blocks
+    `blocker/child`, and tree_path_exists returns Err because it calls
+    Dir::try_exists rather than Dir::exists
+Cargo-deny preflight and invalid-record fixture (D30):
+  tests/build_toolchain_contract/deny.rs (new child module; parent 202
+  lines): runs the real `make deny` recipe in a scratch tree against a
+  recording stub Cargo that logs every call, reports DENY_REPORTED for
+  `deny --version`, and exits 0 for `deny --offline`; assert_deny_preflight
+  covers (real pin, real pin), (real pin, other), (mutated pin, mutated
+  pin), and (mutated pin, real pin): accepted cases succeed and record
+  `deny --offline --locked check licenses bans sources`; rejected cases
+  fail with `build-tools: cargo-deny <pin> is required` and record no
+  `deny --offline` call
+  tests/dependency_baseline/records_cases.rs:
+  invalid_record_skips_content_checks declares bytes with
+  `default-features = false`, keeps purpose empty, omits feature-rationale,
+  and expects only the purpose diagnostic
+Users-guide examples (D30):
+  docs/users-guide.md markers: install-build-tools, cargo-deny-binstall,
+  cargo-deny-install, resource-policy-spike-example, service-injection-example
+  (the two existing markers moved directly above their fences)
+  tests/support/tested_examples.rs (new shared loader; 153 lines): reads the
+  shipped document text and rejects unmarked, unterminated,
+  missing-identifier, whitespace-identifier, duplicate-identifier,
+  unclosed-marker, and marker-not-immediately-before-fence cases
+  tests/users_guide_examples.rs (new; 400 lines): asserts the exact five
+  identifiers and `sh` languages; exercises the loader rejection cases; runs
+  each shipped example body through `bash -e -o pipefail -c` with recording
+  stub make and cargo under a private scratch PATH and HOME and no network:
+  install-build-tools reaches install-build-tools then check-build-tools;
+  both cargo-deny install examples resolve tools/cargo-deny/VERSION and the
+  default or BUILD_TOOLS_PREFIX root (including a mutated 0.0.0-mutation
+  pin); cargo run --example targets are invoked and exist under examples/
+Negative controls (scratch edits, all reverted):
+  remove cargo-deny-install marker -> all 5 users_guide_examples tests fail
+    with "line 57: fenced code block has no tested-example marker"
+  hard-code cargo-deny@0.19.0 in the binstall fence -> fails with left
+    cargo-deny@0.19.0 and right cargo-deny@0.20.2
+  Makefile grep -qx -> grep -qv -> "the deny preflight must accept pin 0.20.2
+    with cargo-deny 0.20.2" fails
+  Makefile preflight hard-coded to 0.20.2 -> "the deny preflight must accept
+    pin 0.0.0-mutation with cargo-deny 0.0.0-mutation" fails
+  delete the policy-check recipe line -> "the accepted preflight must run the
+    policy check for pin 0.20.2 with cargo-deny 0.20.2" fails
+  records.rs placeholder record for invalid entries ->
+    invalid_record_skips_content_checks fails with the extra
+    feature-rationale diagnostic
+  tree.try_exists -> tree.exists ->
+    scratch_tree_inspection_errors_are_propagated fails with Ok(false)
+  remove the `grep -zv '^\.cargo/'` filter from the floor script ->
+    cargo_directory_is_excluded_from_the_scratch_tree fails
+  change the floor script's `ls-files -co` to `-c` ->
+    untracked_files_are_copied_and_ignored_files_are_not fails
+  drop `--exclude-standard` from the floor script ->
+    untracked_files_are_copied_and_ignored_files_are_not fails
+Focused on the candidate: 115/115 passed (build_toolchain_contract 5,
+  dependency_baseline 78, dependency_floors 27, users_guide_examples 5;
+  log /tmp/focused-review-repair-13.out); users_guide_examples re-run 5/5
+  after the Whitaker `no_unwrap_or_else_panic` fix
+  (/tmp/focused-users-guide-14.out)
+Full local gates on the candidate (sequential; logs
+  /tmp/<gate>-peregrine-web-1-2-1-minimal-dependency-and-feature-baseline-14.out):
+  check-fmt exit 0 (39 files unchanged); lint exit 0 (yamllint, actionlint,
+  rustdoc, Clippy -D warnings, Whitaker); test exit 0 (504 tests run: 504
+  passed, 1 skipped; 26 doctests); deny exit 0 (bans ok, licenses ok,
+  sources ok); check-dependency-floors exit 0 (25 verified-floor lines:
+  6 dependencies, 19 dev-dependencies; every direct dependency type-checks
+  at its declared floor); markdownlint exit 0 (0 issues; spelling gate
+  clean); nixie exit 0
+  An earlier gate-2 attempt on the same candidate failed at Whitaker
+  `no_unwrap_or_else_panic` on tests/users_guide_examples.rs:199; `marked`
+  now returns Option and call sites use expect (current tree re-gated as
+  -14)
+CodeScene: `cs delta` reports no issues.
+Tolerance: 49 changed non-ExecPlan files against the 40 limit; D30 records
+  the disposition (46 from D27 plus three test-only modules:
+  tests/build_toolchain_contract/deny.rs, tests/support/tested_examples.rs,
+  tests/users_guide_examples.rs)
+```
+
 ## Interfaces and dependencies
 
 New development dependencies: `semver = "1.0.28"` (`MIT OR Apache-2.0`),
@@ -2303,10 +2479,34 @@ New Make targets: `deny`, `check-dependency-floors`. New files: `deny.toml`,
 `tests/dependency_baseline/snapshots/`, `tests/dependency_floors.rs` with its
 `cases`, `kinds`, `offline`, and `worktree` child modules under
 `tests/dependency_floors/`, `tests/support/dependency_floors.rs`,
-`docs/dependency-baseline.md`, and
+`tests/build_toolchain_contract/deny.rs`, `tests/support/tested_examples.rs`,
+`tests/users_guide_examples.rs`, `docs/dependency-baseline.md`, and
 `docs/adrs/adr-0008-dependency-and-licence-baseline.md`.
 
 ## Revision note
+
+- 2026-12-26: formal-review repair (review 6513745594). The cargo-deny
+  preflight contract now executes the real `make deny` recipe against a
+  recording stub Cargo (helpers split into
+  `tests/build_toolchain_contract/deny.rs`); the invalid-record fixture omits
+  `feature-rationale`; `tree_path_exists` uses `try_exists` with a propagation
+  case; and `docs/users-guide.md` fences are marked and exercised from the
+  shipped text through the shared `tests/support/tested_examples.rs` loader and
+  `tests/users_guide_examples.rs`. Updated `INV-LICENCE` and `INV-FLOOR`
+  non-vacuity notes, added D30 and the progress entry, recorded the
+  non-ExecPlan file count at 49 against the 40-file limit (D30), and added the
+  combined copy-stage and formal-review repair evidence block.
+
+- 2026-12-26: second refreshed pre-merge assessment repair. The floor script's
+  copy stage is now covered: `tests/support/dependency_floors.rs` models the
+  stub Git `ls-files` flags (`-c`, `-o`, `--exclude-standard`) with `untracked`
+  and `ignored` run options and a `create_dir` helper, and
+  `tests/dependency_floors/worktree.rs` adds
+  `cargo_directory_is_excluded_from_the_scratch_tree` and
+  `untracked_files_are_copied_and_ignored_files_are_not`; each new case fails
+  when its matching filter or flag is removed. Added D29, the repair evidence
+  block, and the progress entry. Test-only; no approved scope changed and the
+  tolerance count is unchanged at 46 non-ExecPlan files.
 
 - 2026-12-26: refreshed pre-merge assessment repair. Added table cases in
   `tests/dependency_baseline/records_cases.rs` and
