@@ -65,18 +65,39 @@ fn accepts_string_and_table_declarations() {
 
 /// Rejects every unreviewed declaration key with the crate and key named.
 #[rstest]
-#[case::git("http = { git = \"https://example.invalid/http\" }", "git")]
-#[case::path("http = { path = \"../http\" }", "path")]
-#[case::package("http = { version = \"1.5.0\", package = \"http-alt\" }", "package")]
-#[case::workspace("http = { workspace = true }", "workspace")]
-#[case::registry("http = { version = \"1.5.0\", registry = \"other\" }", "registry")]
+#[case::git(
+    "http = { git = \"https://example.invalid/http\" }",
+    "dependencies.http: form: unreviewed key `git`"
+)]
+#[case::path(
+    "http = { path = \"../http\" }",
+    "dependencies.http: form: unreviewed key `path`"
+)]
+#[case::package(
+    "http = { version = \"1.5.0\", package = \"http-alt\" }",
+    "dependencies.http: form: unreviewed key `package`"
+)]
+#[case::workspace(
+    "http = { workspace = true }",
+    "dependencies.http: form: unreviewed key `workspace`"
+)]
+#[case::registry(
+    "http = { version = \"1.5.0\", registry = \"other\" }",
+    "dependencies.http: form: unreviewed key `registry`"
+)]
 #[case::obsolete_default(
     "http = { version = \"1.5.0\", default_features = false }",
-    "default_features"
+    "dependencies.http: form: unreviewed key `default_features`"
 )]
-#[case::unknown("http = { version = \"1.5.0\", mystery = true }", "mystery")]
-#[case::integer("bytes = 1", "table")]
-fn rejects_unreviewed_declaration_forms(#[case] entry: &str, #[case] fragment: &str) {
+#[case::unknown(
+    "http = { version = \"1.5.0\", mystery = true }",
+    "dependencies.http: form: unreviewed key `mystery`"
+)]
+#[case::integer(
+    "bytes = 1",
+    "dependencies.bytes: form: declaration must be a version string or table, found integer"
+)]
+fn rejects_unreviewed_declaration_forms(#[case] entry: &str, #[case] expected: &str) {
     let source = format!("[package]\nname = \"fixture\"\n[dependencies]\n{entry}\n");
     let scan = scan(&source);
     assert!(
@@ -84,10 +105,10 @@ fn rejects_unreviewed_declaration_forms(#[case] entry: &str, #[case] fragment: &
         "a rejected declaration must not be extracted: {:?}",
         scan.declarations
     );
-    let rendered = rendered_diagnostics(&source);
-    assert!(
-        rendered.contains(fragment) && rendered.contains("form"),
-        "the diagnostic must name the form rule and {fragment:?}: {rendered}"
+    assert_eq!(
+        rendered_diagnostics(&source),
+        expected,
+        "the form rule must identify the declaration and rejected input for {entry}"
     );
 }
 

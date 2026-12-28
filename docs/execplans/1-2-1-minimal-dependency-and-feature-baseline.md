@@ -5,10 +5,9 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: APPROVED (2026-12-28). Review repairs and delivery remain open. The
-original milestones and their acceptance evidence are recorded.
-`make check-fmt`, `make lint`, `make test`, `make deny`, and
-`make check-dependency-floors` pass on the baseline.
+Status: APPROVED (2026-12-28). Implementation milestones EP-M0 through EP-M5
+were completed on 2026-12-25. Their acceptance evidence is historical. Review
+repairs, hosted validation and merge are tracked separately in PR #56.
 
 Stacked on: merged prerequisite `replace-serde-yaml-with-serde-saphyr` (#101);
 restacked onto `main` at `c2a53ce`. PR #55 (roadmap 1.3.1) merged first, so the
@@ -312,6 +311,15 @@ Limits:
   branch was rebased onto it, without the earlier merge commit, to form a stack.
 - [x] (2026-12-11) Q-INSTA answered: the contract test gains one `insta`
   snapshot (D11); plan revised.
+- [x] (2026-12-28) All local gates passed on `f970c7a`, including 511
+  tests and 26 doctests, with one skip. The whole-plan assessment confirmed the
+  repairs. The refreshed pre-merge check requested a Make route test and exact
+  declaration-form diagnostics. The new route cases run the real target with a
+  recording preflight and floor script. A cross-target flag must stop both.
+  Replacing the recipe with a no-op failed the native case. After restoration
+  all 16 route and 79 baseline tests passed. Retain the inspection-error
+  regression because absence assertions depend on the fixture propagating I/O
+  errors. It does not count as script coverage.
 - [x] (2026-12-28) Review 6525896064. Preserve four-space-indented
   delimiters in body text and strip only the surrounding quote prefixes. The
   property now exercises quoted documents too. The hostile startup control
