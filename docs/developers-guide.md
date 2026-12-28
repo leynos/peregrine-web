@@ -711,14 +711,15 @@ than copying them or adding a second manifest parser.
 `tests/support/tested_examples.rs` is shared support for the
 `<!-- tested-example: <identifier> -->` markers that the
 [documentation style guide](documentation-style-guide.md) requires before every
-fenced example in a user-facing document. It loads the shipped document text
-and rejects an unmarked fence, an unterminated fence, a missing identifier, a
-duplicate identifier, and a marker not followed immediately by a fence.
-`tests/users_guide_examples.rs` includes it through `#[path]`, loads
-`docs/users-guide.md`, and runs each marked example against recording stub
-`make` and `cargo` executables. Any later integration test or BDD scenario that
-exercises a marked document example includes this loader instead of copying a
-fence.
+fenced example in a user-facing document. It loads the shipped document text,
+recognizes backtick and tilde fences, requires a closing fence to use the
+opening delimiter at least as wide as the opener, and rejects an unmarked
+fence, an unterminated fence, a missing identifier, a duplicate identifier, and
+a marker not followed immediately by a fence. `tests/users_guide_examples.rs`
+includes it through `#[path]`, loads `docs/users-guide.md`, and runs each
+marked example against recording stub `make` and `cargo` executables. Any later
+integration test or BDD scenario that exercises a marked document example
+includes this loader instead of copying a fence.
 
 ## The experimental spike module
 

@@ -5,9 +5,11 @@
 //! `<!-- tested-example: <identifier> -->` marker comment and exercised by the
 //! test suite from the shipped document text. This loader reads that shipped
 //! text directly, so tests check the published examples rather than a copied
-//! fixture. It rejects an unmarked fence, an unterminated fence, a marker with
-//! no identifier, a duplicate identifier, and a marker that is not followed
-//! immediately by a fence.
+//! fixture. It recognizes backtick and tilde fences, requires a closing fence
+//! to use the opening delimiter at least as wide as the opener, and rejects an
+//! unmarked fence, an unterminated fence, a marker with no identifier, a
+//! duplicate identifier, and a marker that is not followed immediately by a
+//! fence.
 
 use std::collections::BTreeSet;
 
@@ -30,54 +32,141 @@ pub(crate) struct TestedExample {
     pub(crate) line: usize,
 }
 
-/// Returns whether a line opens or closes a fenced code block.
-fn is_fence(trimmed: &str) -> bool { trimmed.starts_with("```") }
+/// A stable identifier parsed from a tested-example marker.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct DocumentIdentifier(String);
 
-/// Returns whether a trimmed line is a closing fence of only backticks.
-fn is_closing_fence(trimmed: &str) -> bool {
-    trimmed.len() >= 3 && trimmed.bytes().all(|byte| byte == b'`')
+impl DocumentIdentifier {
+    /// Returns the identifier text.
+    const fn as_str(&self) -> &str { self.0.as_str() }
+
+    /// Consumes the identifier and returns its text.
+    fn into_string(self) -> String { self.0 }
 }
 
-/// Returns whether a trimmed line is a tested-example marker comment.
-fn is_marker(trimmed: &str) -> bool { trimmed.starts_with(MARKER_PREFIX) }
+/// A published document split into lines for parsing.
+struct Document<'a> {
+    /// The document's lines without their line terminators.
+    lines: Vec<&'a str>,
+}
 
-/// Parses a marker line into its stable identifier.
-fn marker_identifier(trimmed: &str) -> Result<String, &'static str> {
-    let Some(rest) = trimmed.strip_prefix(MARKER_PREFIX) else {
-        return Err("line is not a tested-example marker");
-    };
-    let Some(inner) = rest.strip_suffix(MARKER_SUFFIX) else {
-        return Err("malformed tested-example marker: missing closing `-->`");
-    };
-    let identifier = inner.trim();
-    if identifier.is_empty() {
-        return Err("tested-example marker is missing its identifier");
+impl<'a> Document<'a> {
+    /// Splits a document into lines.
+    fn new(source: &'a str) -> Self {
+        Self {
+            lines: source.lines().collect(),
+        }
     }
-    if identifier.chars().any(char::is_whitespace) {
-        return Err("tested-example identifier must not contain whitespace");
+
+    /// Returns the line at `index` with its leading whitespace trimmed.
+    fn line(&self, index: usize) -> Option<Line<'a>> {
+        self.lines.get(index).map(|raw| Line {
+            raw,
+            trimmed: raw.trim_start(),
+        })
     }
-    Ok(identifier.to_owned())
+}
+
+/// One document line with leading whitespace trimmed for marker checks.
+#[derive(Clone, Copy)]
+struct Line<'a> {
+    /// The line as written in the document.
+    raw: &'a str,
+    /// The line without leading whitespace.
+    trimmed: &'a str,
+}
+
+/// A fence delimiter run at the start of a line.
+#[derive(Clone, Copy)]
+struct FenceMarker {
+    /// The delimiter character: a backtick or a tilde.
+    delimiter: char,
+    /// The number of delimiter characters in the run.
+    width: usize,
+}
+
+impl Line<'_> {
+    /// Parses a leading backtick or tilde run of at least three characters.
+    fn fence_marker(self) -> Option<FenceMarker> {
+        let delimiter = self.trimmed.chars().next()?;
+        if delimiter != '`' && delimiter != '~' {
+            return None;
+        }
+        let width = self
+            .trimmed
+            .chars()
+            .take_while(|value| *value == delimiter)
+            .count();
+        (width >= 3).then_some(FenceMarker { delimiter, width })
+    }
+
+    /// Returns whether the line opens a fenced code block.
+    fn is_fence(self) -> bool { self.fence_marker().is_some() }
+
+    /// Returns whether the line closes the fence opened by `opening`.
+    fn is_closing_fence(self, opening: FenceMarker) -> bool {
+        self.fence_marker().is_some_and(|marker| {
+            marker.delimiter == opening.delimiter
+                && marker.width >= opening.width
+                && self
+                    .trimmed
+                    .trim_start_matches(opening.delimiter)
+                    .trim()
+                    .is_empty()
+        })
+    }
+
+    /// Returns whether the line is a tested-example marker comment.
+    fn is_marker(self) -> bool { self.trimmed.starts_with(MARKER_PREFIX) }
+
+    /// Parses the marker line into its stable identifier.
+    fn marker_identifier(self) -> Result<DocumentIdentifier, &'static str> {
+        let Some(rest) = self.trimmed.strip_prefix(MARKER_PREFIX) else {
+            return Err("line is not a tested-example marker");
+        };
+        let Some(inner) = rest.strip_suffix(MARKER_SUFFIX) else {
+            return Err("malformed tested-example marker: missing closing `-->`");
+        };
+        let identifier = inner.trim();
+        if identifier.is_empty() {
+            return Err("tested-example marker is missing its identifier");
+        }
+        if identifier.chars().any(char::is_whitespace) {
+            return Err("tested-example identifier must not contain whitespace");
+        }
+        Ok(DocumentIdentifier(identifier.to_owned()))
+    }
+
+    /// Returns the language tag written after an opening fence.
+    fn language(self, opening: FenceMarker) -> String {
+        self.trimmed
+            .trim_start_matches(opening.delimiter)
+            .trim()
+            .to_owned()
+    }
 }
 
 /// The lines between an opening fence at `fence_index` and its closing fence.
 fn fence_body(
-    lines: &[&str],
+    document: &Document<'_>,
     fence_index: usize,
-    identifier: &str,
+    opening: FenceMarker,
+    identifier: &DocumentIdentifier,
 ) -> Result<(String, usize), String> {
     let mut body = Vec::new();
     let mut cursor = fence_index + 1;
     let closing = loop {
-        let Some(line) = lines.get(cursor) else {
+        let Some(line) = document.line(cursor) else {
             return Err(format!(
-                "line {}: unterminated fenced code block for `{identifier}`",
-                fence_index + 1
+                "line {}: unterminated fenced code block for `{}`",
+                fence_index + 1,
+                identifier.as_str()
             ));
         };
-        if is_closing_fence(line.trim_start()) {
+        if line.is_closing_fence(opening) {
             break cursor;
         }
-        body.push(*line);
+        body.push(line.raw);
         cursor += 1;
     };
     Ok((body.join("\n"), closing))
@@ -85,27 +174,29 @@ fn fence_body(
 
 /// Reads the fence that follows the marker at `marker_index`.
 fn marked_example(
-    lines: &[&str],
+    document: &Document<'_>,
     marker_index: usize,
-    identifier: String,
+    identifier: DocumentIdentifier,
 ) -> Result<(TestedExample, usize), String> {
     let fence_index = marker_index + 1;
-    let Some(fence_line) = lines.get(fence_index).map(|line| line.trim_start()) else {
+    let Some(line) = document.line(fence_index) else {
         return Err(format!(
-            "line {}: marker `{identifier}` is not followed by a fenced code block",
-            marker_index + 1
+            "line {}: marker `{}` is not followed by a fenced code block",
+            marker_index + 1,
+            identifier.as_str()
         ));
     };
-    if !is_fence(fence_line) {
+    let Some(opening) = line.fence_marker() else {
         return Err(format!(
-            "line {}: marker `{identifier}` must be followed immediately by a fenced code block",
-            marker_index + 1
+            "line {}: marker `{}` must be followed immediately by a fenced code block",
+            marker_index + 1,
+            identifier.as_str()
         ));
-    }
-    let (body, closing) = fence_body(lines, fence_index, &identifier)?;
+    };
+    let (body, closing) = fence_body(document, fence_index, opening, &identifier)?;
     let example = TestedExample {
-        identifier,
-        language: fence_line.trim_start_matches('`').trim().to_owned(),
+        identifier: identifier.into_string(),
+        language: line.language(opening),
         body,
         line: fence_index + 1,
     };
@@ -121,31 +212,32 @@ fn marked_example(
 /// identifier, a duplicate identifier, or a marker not followed immediately by
 /// a fence.
 pub(crate) fn load_marked_examples(document: &str) -> Result<Vec<TestedExample>, String> {
-    let lines: Vec<&str> = document.lines().collect();
+    let source = Document::new(document);
     let mut examples = Vec::new();
     let mut seen = BTreeSet::new();
     let mut index = 0;
-    while let Some(line) = lines.get(index) {
-        let trimmed = line.trim_start();
-        if is_fence(trimmed) {
+    while let Some(line) = source.line(index) {
+        if line.is_fence() {
             return Err(format!(
                 "line {}: fenced code block has no tested-example marker",
                 index + 1
             ));
         }
-        if !is_marker(trimmed) {
+        if !line.is_marker() {
             index += 1;
             continue;
         }
-        let identifier =
-            marker_identifier(trimmed).map_err(|reason| format!("line {}: {reason}", index + 1))?;
+        let identifier = line
+            .marker_identifier()
+            .map_err(|reason| format!("line {}: {reason}", index + 1))?;
         if !seen.insert(identifier.clone()) {
             return Err(format!(
-                "line {}: duplicate tested-example identifier `{identifier}`",
-                index + 1
+                "line {}: duplicate tested-example identifier `{}`",
+                index + 1,
+                identifier.as_str()
             ));
         }
-        let (example, closing) = marked_example(&lines, index, identifier)?;
+        let (example, closing) = marked_example(&source, index, identifier)?;
         examples.push(example);
         index = closing + 1;
     }

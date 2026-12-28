@@ -21,10 +21,19 @@ use cap_std::{
     fs::{Permissions, PermissionsExt},
     fs_utf8::Dir,
 };
+use rstest::{fixture, rstest};
 
 /// Shared loader for marked examples in published documents.
 #[path = "support/tested_examples.rs"]
 mod tested_examples;
+
+/// Loader acceptance and rejection cases kept in a child module.
+#[path = "users_guide_examples/loader.rs"]
+mod loader;
+
+/// Generated documents checked against the shared loader's contract.
+#[path = "users_guide_examples/property.rs"]
+mod property;
 
 use tested_examples::{TestedExample, load_marked_examples};
 
@@ -115,16 +124,12 @@ struct ScratchTree {
 }
 
 impl ScratchTree {
-    /// Creates a scratch tree with stub `cargo` and `make` under `bin`.
-    fn create() -> Result<Self, Box<dyn Error>> {
+    /// Creates a scratch tree numbered `id` with stub `cargo` and `make`.
+    fn create(id: usize) -> Result<Self, Box<dyn Error>> {
         let root = Utf8PathBuf::from_path_buf(std::env::temp_dir())
             .map_err(|path| std::io::Error::other(format!("non-UTF-8 path: {}", path.display())))?;
         let parent = Dir::open_ambient_dir(&root, ambient_authority())?;
-        let name = format!(
-            "peregrine-users-guide-{}-{}",
-            std::process::id(),
-            NEXT_SCRATCH_ID.fetch_add(1, Ordering::Relaxed)
-        );
+        let name = format!("peregrine-users-guide-{}-{id}", std::process::id());
         parent.create_dir(&name)?;
         let directory = parent.open_dir(&name)?;
         directory.create_dir_all("bin")?;
@@ -201,10 +206,40 @@ fn marked(examples: &[TestedExample], example: Example) -> Option<&TestedExample
         .find(|candidate| candidate.identifier == identifier)
 }
 
+/// Creates fresh private scratch trees for a test that runs examples.
+#[derive(Clone, Copy)]
+struct ScratchTrees(&'static AtomicUsize);
+
+impl ScratchTrees {
+    /// Creates a scratch tree with recording stub executables.
+    fn create(self) -> Result<ScratchTree, Box<dyn Error>> {
+        ScratchTree::create(self.0.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
+/// Loads and validates the shipped users'-guide examples once per test.
+// `#[rustfmt::skip]` keeps the body on its own line: the `#[fixture]` macro
+// wraps an inline single-expression body in an extra block, which rustc reports
+// as unused braces under `-D warnings`.
+#[fixture]
+#[rustfmt::skip]
+fn guide_examples() -> Result<Vec<TestedExample>, String> {
+    load_marked_examples(USERS_GUIDE)
+}
+
+/// Supplies scratch-tree construction to tests that run documented examples.
+#[fixture]
+#[rustfmt::skip]
+fn scratch_trees() -> ScratchTrees {
+    ScratchTrees(&NEXT_SCRATCH_ID)
+}
+
 /// The guide marks every fence, and the marked set matches the expected list.
-#[test]
-fn the_users_guide_marks_every_fence_with_a_unique_identifier() {
-    let examples = load_marked_examples(USERS_GUIDE).expect("every users' guide fence is marked");
+#[rstest]
+fn the_users_guide_marks_every_fence_with_a_unique_identifier(
+    guide_examples: Result<Vec<TestedExample>, String>,
+) {
+    let examples = guide_examples.expect("every users' guide fence is marked");
     let identifiers: Vec<&str> = examples
         .iter()
         .map(|example| example.identifier.as_str())
@@ -234,58 +269,16 @@ fn the_users_guide_marks_every_fence_with_a_unique_identifier() {
     }
 }
 
-/// The loader refuses every malformed document the style guide names.
-#[test]
-fn the_loader_rejects_unmarked_unterminated_missing_and_duplicate_markers() {
-    let cases = [
-        ("```sh\necho hi\n```\n", "no tested-example marker"),
-        (
-            "<!-- tested-example: one -->\n```sh\necho hi\n",
-            "unterminated fenced code block",
-        ),
-        (
-            "<!-- tested-example: -->\n```sh\necho hi\n```\n",
-            "missing its identifier",
-        ),
-        (
-            "<!-- tested-example: one -->\n```sh\na\n```\n<!-- tested-example: one \
-             -->\n```sh\nb\n```\n",
-            "duplicate tested-example identifier",
-        ),
-        (
-            "<!-- tested-example: one\n```sh\na\n```\n",
-            "missing closing `-->`",
-        ),
-        (
-            "<!-- tested-example: one -->\ntext\n",
-            "followed immediately by a fenced",
-        ),
-    ];
-    for (document, expected) in cases {
-        let message =
-            load_marked_examples(document).expect_err("malformed document must be rejected");
-        assert!(
-            message.contains(expected),
-            "the loader must reject `{document:?}` with {expected:?}, got {message:?}"
-        );
-    }
-    let loaded = load_marked_examples("<!-- tested-example: one -->\n```sh\necho hi\n```\n")
-        .expect("a well-formed document loads");
-    assert_eq!(loaded.len(), 1, "one marker yields one example");
-    let first = loaded.first().expect("the loaded example must be present");
-    assert_eq!(first.identifier, "one", "the identifier is retained");
-    assert_eq!(first.language, "sh", "the language tag is retained");
-    assert_eq!(first.body, "echo hi", "the fence body is loaded");
-    assert_eq!(first.line, 2, "the opening fence line is recorded");
-}
-
 /// The documented build-tool commands reach both Make targets in order.
-#[test]
-fn install_build_tools_example_runs_both_make_targets() {
-    let examples = load_marked_examples(USERS_GUIDE).expect("the users' guide must load");
+#[rstest]
+fn install_build_tools_example_runs_both_make_targets(
+    guide_examples: Result<Vec<TestedExample>, String>,
+    scratch_trees: ScratchTrees,
+) {
+    let examples = guide_examples.expect("every users' guide fence is marked");
     let example = marked(&examples, Example::InstallBuildTools)
         .expect("the users' guide must mark the install-build-tools example");
-    let tree = ScratchTree::create().expect("create a scratch tree");
+    let tree = scratch_trees.create().expect("create a scratch tree");
     let output = tree
         .run_shell(example, &tree.path, &[])
         .expect("run the documented example");
@@ -302,9 +295,12 @@ fn install_build_tools_example_runs_both_make_targets() {
 }
 
 /// Both installation examples read the pin file and honour the prefix default.
-#[test]
-fn cargo_deny_install_examples_resolve_the_pinned_version_and_prefix() {
-    let examples = load_marked_examples(USERS_GUIDE).expect("the users' guide must load");
+#[rstest]
+fn cargo_deny_install_examples_resolve_the_pinned_version_and_prefix(
+    guide_examples: Result<Vec<TestedExample>, String>,
+    scratch_trees: ScratchTrees,
+) {
+    let examples = guide_examples.expect("every users' guide fence is marked");
     let pinned = CARGO_DENY_VERSION.trim();
     let custom = "/opt/build-tools";
     for example_id in [Example::CargoDenyBinstall, Example::CargoDenyInstall] {
@@ -316,7 +312,7 @@ fn cargo_deny_install_examples_resolve_the_pinned_version_and_prefix() {
             (pinned, Some(custom)),
             ("0.0.0-mutation", Some(custom)),
         ] {
-            let tree = ScratchTree::create().expect("create a scratch tree");
+            let tree = scratch_trees.create().expect("create a scratch tree");
             tree.write_pin(version).expect("write the cargo-deny pin");
             let root = prefix.map_or_else(|| tree.path.join("home/.local"), Utf8PathBuf::from);
             let extra: Vec<(&str, &str)> =
@@ -352,9 +348,12 @@ fn cargo_deny_install_examples_resolve_the_pinned_version_and_prefix() {
 }
 
 /// The documented `cargo run --example` commands name real example targets.
-#[test]
-fn documented_cargo_run_examples_name_existing_targets() {
-    let examples = load_marked_examples(USERS_GUIDE).expect("the users' guide must load");
+#[rstest]
+fn documented_cargo_run_examples_name_existing_targets(
+    guide_examples: Result<Vec<TestedExample>, String>,
+    scratch_trees: ScratchTrees,
+) {
+    let examples = guide_examples.expect("every users' guide fence is marked");
     let repository = Dir::open_ambient_dir(
         Utf8Path::new(env!("CARGO_MANIFEST_DIR")),
         ambient_authority(),
@@ -370,7 +369,7 @@ fn documented_cargo_run_examples_name_existing_targets() {
             .trim()
             .strip_prefix("cargo run --example ")
             .expect("the example must run a Cargo example target");
-        let tree = ScratchTree::create().expect("create a scratch tree");
+        let tree = scratch_trees.create().expect("create a scratch tree");
         let output = tree
             .run_shell(example, repository_path, &[])
             .expect("run the documented example");

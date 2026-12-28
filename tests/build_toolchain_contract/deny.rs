@@ -160,11 +160,11 @@ fn deny_preflight(root: &Dir, pin: PinVersion<'_>, reported: PinVersion<'_>) -> 
     let output = Command::new("make")
         .args(["deny", &format!("CARGO={}", scratch.path.join("cargo"))])
         .current_dir(&scratch.path)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", &scratch.path)
         .env("DENY_TRACE", &trace)
         .env("DENY_REPORTED", reported.as_str())
-        .env_remove("MAKEFLAGS")
-        .env_remove("MFLAGS")
-        .env_remove("MAKEOVERRIDES")
         .output()
         .expect("run the deny preflight with a stub Cargo");
     DenyRun {
@@ -211,7 +211,9 @@ pub(super) fn installer_arguments(script: &str, pin: PinVersion<'_>) -> Vec<Stri
     let output = Command::new("bash")
         .args(["-e", "-o", "pipefail", "-c", script])
         .current_dir(&scratch.path)
+        .env_clear()
         .env("PATH", format!("{}:/usr/bin:/bin", scratch.path))
+        .env("HOME", &scratch.path)
         .env("CARGO_LOG", &log)
         .output()
         .expect("run the hosted installer command in the shell");
