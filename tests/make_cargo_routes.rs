@@ -29,6 +29,7 @@ fn every_make_cargo_route_uses_the_selected_executable() {
         ("fmt", &["fmt"][..]),
         ("clean", &["clean"][..]),
         ("rust-audit", &["metadata", "audit"][..]),
+        ("deny", &["fetch", "deny"][..]),
     ] {
         let commands =
             dry_run(&probe, target, true, false).expect("inspect Make's selected command");
@@ -289,5 +290,76 @@ fn unsupported_make_target_override_fails_before_compilation() {
     assert!(
         probe.directory.read_to_string("cargo.log").is_err(),
         "unsupported target must stop compile and test commands"
+    );
+}
+
+/// Only the supported native route may reach the floor check, after preflight.
+#[rstest::rstest]
+#[case::native("", true, "preflight\nfloors\n")]
+#[case::cross_target("--target=wasm32-unknown-unknown", false, "")]
+fn floor_target_checks_flags_and_tools_before_running(
+    #[case] flags: &str,
+    #[case] should_pass: bool,
+    #[case] expected_trace: &str,
+) {
+    use cap_std::fs::{Permissions, PermissionsExt};
+
+    let probe = CargoProbe::new().expect("create isolated floor route");
+    let script = "scripts/check-dependency-floors.sh";
+    probe
+        .directory
+        .create_dir("scripts")
+        .expect("create script directory");
+    probe
+        .directory
+        .write(script, "#!/bin/sh\necho floors >> \"$CARGO_LOG\"\n")
+        .expect("write recording floor script");
+    probe
+        .directory
+        .set_permissions(script, Permissions::from_mode(0o700))
+        .expect("make recording script executable");
+    probe
+        .directory
+        .write("cargo.log", "")
+        .expect("initialize trace");
+    let output = probe
+        .make_command(
+            "check-dependency-floors",
+            MakeOptions {
+                nextest_available: true,
+                dry_run: false,
+                with_act: false,
+                check: "./preflight",
+            },
+        )
+        .current_dir(&probe.path)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", &probe.path)
+        .env("CARGO_LOG", probe.path.join("cargo.log"))
+        .arg("-f")
+        .arg(Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join("Makefile"))
+        .arg(format!("CARGO_FLAGS={flags}"))
+        .output()
+        .expect("run the real Make target in the fixture");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.success(),
+        should_pass,
+        "unexpected floor route status: {stderr}"
+    );
+    if !should_pass {
+        assert!(
+            stderr.contains("--target is outside"),
+            "expected flag rejection: {stderr}"
+        );
+    }
+    let trace = probe
+        .directory
+        .read_to_string("cargo.log")
+        .expect("read floor trace");
+    assert_eq!(
+        trace, expected_trace,
+        "wrong floor invocation order for {flags:?}"
     );
 }

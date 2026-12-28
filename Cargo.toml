@@ -27,16 +27,128 @@ hyper-util = { version = "0.1.21", features = ["tokio"] }
 insta = { version = "1.49.0", default-features = false }
 mockable = { version = "3.0.0", default-features = false }
 pretty_assertions = "1.4.1"
-proptest = "1.9.0"
+proptest = { version = "1.9.0", default-features = false, features = ["std"] }
 rstest = { version = "0.27.0", default-features = false }
-rstest-bdd = "0.6.0"
+rstest-bdd = { version = "0.6.0", default-features = false }
 rstest-bdd-macros = "0.6.0"
+semver = "1.0.28"
 serde = { version = "1.0.228", features = ["derive"] }
 serde-saphyr = { version = "3.0.0", default-features = false, features = ["deserialize", "serialize"] }
 serde_json = "1.0.154"
 tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 toml = "1.1.3"
 trybuild = "1.0.122"
+
+[package.metadata.dependency-baseline.dependencies.async-trait]
+purpose = "Erase responder and enforcer futures behind dyn-compatible traits."
+used-by = ["src/spike/invoke.rs", "src/spike/policy_enforcer.rs", "src/spike/resource.rs", "examples/service_injection"]
+
+[package.metadata.dependency-baseline.dependencies.bytes]
+purpose = "Owned byte buffers for synthetic request and response bodies."
+used-by = ["src/spike/body.rs", "src/spike/invoke.rs", "src/spike/request.rs"]
+
+[package.metadata.dependency-baseline.dependencies.http]
+purpose = "HTTP method, header, and status value types."
+used-by = ["src/spike/method.rs", "src/spike/policy_enforcer.rs", "src/spike/request.rs", "examples/service_injection"]
+
+[package.metadata.dependency-baseline.dependencies.http-body]
+purpose = "The body trait the spike's erased body implements."
+used-by = ["src/spike/body.rs", "tests/support/spike/frames.rs"]
+
+[package.metadata.dependency-baseline.dependencies.http-body-util]
+purpose = "Empty and full body helper types for tests and examples."
+used-by = ["src/spike/body.rs", "src/spike/invoke.rs", "examples/resource_policy_spike.rs"]
+
+[package.metadata.dependency-baseline.dependencies.thiserror]
+purpose = "Typed error enums at the spike and specimen boundaries."
+used-by = ["src/spike/body.rs", "src/spike/invoke.rs", "src/spike/policy.rs", "src/spike/resource.rs"]
+
+[package.metadata.dependency-baseline.dev-dependencies.camino]
+purpose = "UTF-8 paths shared by the workflow and Make contract tests."
+used-by = ["tests/act_makefile.rs", "tests/make_cargo_routes.rs", "tests/support/make_cargo_probe.rs"]
+
+[package.metadata.dependency-baseline.dev-dependencies.cap-std]
+purpose = "Capability-scoped filesystem access in contract tests."
+used-by = ["tests/build_toolchain_contract.rs", "tests/support/act_workflow_smoke.rs", "tests/service_injection_layering.rs"]
+feature-rationale = "fs_utf8 supplies the UTF-8 directory API used with camino paths"
+
+[package.metadata.dependency-baseline.dev-dependencies.googletest]
+purpose = "Matcher assertions for typed outcomes and diagnostics."
+used-by = ["tests/resource_policy_spike.rs", "tests/resource_policy_registration.rs", "tests/resource_policy_identity.rs"]
+
+[package.metadata.dependency-baseline.dev-dependencies.hyper]
+purpose = "Real HTTP/1 server in the network body witness."
+used-by = ["tests/support/spike/network.rs"]
+feature-rationale = "http1 and server are the minimal set for the loopback server witness"
+
+[package.metadata.dependency-baseline.dev-dependencies.hyper-util]
+purpose = "Tokio executor glue for the network body witness."
+used-by = ["tests/support/spike/network.rs"]
+feature-rationale = "tokio adapts Hyper to the test's Tokio runtime"
+
+[package.metadata.dependency-baseline.dev-dependencies.insta]
+purpose = "snapshots of the dependency-baseline report and the E1 service-injection outcome table"
+used-by = ["tests/dependency_baseline.rs", "tests/service_injection.rs"]
+feature-rationale = "default colour-output feature unused; plain-text snapshots only"
+
+[package.metadata.dependency-baseline.dev-dependencies.mockable]
+purpose = "Injected environment access for the Clippy contract test."
+used-by = ["tests/clippy_lint_contract.rs"]
+feature-rationale = "default features add browser, clock, command, and HTTP support that is unused"
+
+[package.metadata.dependency-baseline.dev-dependencies.pretty_assertions]
+purpose = "Readable diff output for assertion failures in spike witnesses."
+used-by = ["tests/resource_policy_identity.rs", "tests/resource_policy_registration.rs", "tests/resource_policy_spike.rs"]
+
+[package.metadata.dependency-baseline.dev-dependencies.proptest]
+purpose = "Property tests for body adapters and dependency-baseline requirements."
+used-by = ["tests/body_adapter_property.rs", "tests/service_injection_equivalence.rs", "tests/dependency_baseline/property.rs"]
+feature-rationale = "std carries the regex and OS random strategies; the fork, timeout, and bit-set defaults are unused"
+
+[package.metadata.dependency-baseline.dev-dependencies.rstest]
+purpose = "Fixtures and parameterized tables across the behavioural suites."
+used-by = ["tests/dependency_baseline.rs", "tests/resource_policy_spike.rs", "tests/service_injection.rs"]
+feature-rationale = "async-timeout and crate-name features are unused; only fixtures and case tables are needed"
+
+[package.metadata.dependency-baseline.dev-dependencies.rstest-bdd]
+purpose = "Runtime support for the generated BDD step bindings."
+used-by = ["tests/resource_policy_spike_bdd.rs", "tests/service_injection_bdd.rs", "tests/dependency_baseline/bdd.rs"]
+feature-rationale = "diagnostics adds Fluent localization and serde reporting that no scenario reads; the bounded scenarios only need step execution"
+
+[package.metadata.dependency-baseline.dev-dependencies.rstest-bdd-macros]
+purpose = "Scenario, given, when, and then attribute macros for BDD features."
+used-by = ["tests/resource_policy_spike_bdd.rs", "tests/service_injection_bdd.rs", "tests/dependency_baseline/bdd.rs"]
+
+[package.metadata.dependency-baseline.dev-dependencies.semver]
+purpose = "Requirement parsing and classification for the dependency-baseline contract."
+used-by = ["tests/dependency_baseline/requirement.rs", "tests/dependency_baseline/property.rs"]
+
+[package.metadata.dependency-baseline.dev-dependencies.serde]
+purpose = "Typed deserialization of workflow and toolchain documents in tests."
+used-by = ["tests/support/act_workflow_model.rs", "tests/whitaker_workflow.rs"]
+feature-rationale = "derive generates the deserialization impls the typed test models need"
+
+[package.metadata.dependency-baseline.dev-dependencies.serde-saphyr]
+purpose = "Strict YAML parsing for workflow and Make contract tests."
+used-by = ["tests/support/workflow_yaml.rs", "tests/act_fallback.rs", "tests/coverage_backend_workflows.rs"]
+feature-rationale = "defaults disabled; deserialize parses workflows and serialize writes the derived smoke workflow"
+
+[package.metadata.dependency-baseline.dev-dependencies.serde_json]
+purpose = "Dynamic JSON values for parsed YAML and Cargo artefact messages."
+used-by = ["tests/support/workflow_yaml.rs", "tests/resource_policy_example_executable.rs"]
+
+[package.metadata.dependency-baseline.dev-dependencies.tokio]
+purpose = "Async runtime for the spike, BDD, and executable witnesses."
+used-by = ["tests/service_injection.rs", "tests/resource_policy_spike_bdd.rs", "tests/support/spike/admission.rs"]
+feature-rationale = "io-util, macros, net, rt, rt-multi-thread, sync, and time are the set the witnesses use"
+
+[package.metadata.dependency-baseline.dev-dependencies.toml]
+purpose = "TOML parsing for the dependency-baseline and toolchain contract tests."
+used-by = ["tests/dependency_baseline.rs", "tests/build_toolchain_contract.rs", "tests/clippy_lint_contract.rs"]
+
+[package.metadata.dependency-baseline.dev-dependencies.trybuild]
+purpose = "Compile-pass and compile-fail ownership and service-injection fixtures."
+used-by = ["tests/ownership_contract.rs", "tests/service_injection_contract.rs"]
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }

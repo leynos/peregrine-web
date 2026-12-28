@@ -1,0 +1,199 @@
+//! Floor-comparison cases for `scripts/check-dependency-floors.sh`.
+//!
+//! Each case runs the real script against stub Cargo metadata and asserts the
+//! diagnostic, exit status, reported floors, and which stages ran.
+
+use rstest::rstest;
+
+use super::{
+    run_all,
+    run_one,
+    support::{DirectDependency, FloorsFixture, Resolution},
+};
+
+/// A caret requirement resolving at its floor passes and reaches the check.
+#[test]
+fn caret_requirement_at_its_floor_passes_and_type_checks() {
+    let outcome = run_one(DirectDependency::new(
+        "bytes",
+        "^1.12.1",
+        Resolution::Resolved("1.12.1"),
+    ));
+    assert!(
+        outcome.succeeded,
+        "a caret requirement at its floor must pass: {}",
+        outcome.stderr
+    );
+    assert!(
+        outcome
+            .trace
+            .contains("cargo:check --all-targets --all-features --locked"),
+        "an accepted floor must reach the type-check stage: {}",
+        outcome.trace
+    );
+    assert!(
+        outcome
+            .trace
+            .contains("cargo:generate-lockfile -Zdirect-minimal-versions"),
+        "the script must resolve with direct-minimal-versions: {}",
+        outcome.trace
+    );
+    assert!(
+        outcome
+            .stdout
+            .contains("dependency-floors: dependencies bytes 1.12.1"),
+        "the script must report each verified floor: {}",
+        outcome.stdout
+    );
+}
+
+/// A resolution above the declared floor fails and names crate and version.
+#[test]
+fn resolution_above_the_floor_fails_and_names_the_resolved_version() {
+    let outcome = run_one(DirectDependency::new(
+        "http",
+        "^1.5.0",
+        Resolution::Resolved("1.7.2"),
+    ));
+    assert!(!outcome.succeeded, "a resolution above the floor must fail");
+    assert!(
+        outcome
+            .stderr
+            .contains("http: requirement ^1.5.0 resolves to 1.7.2, above its floor 1.5.0"),
+        "the diagnostic must name the crate, requirement, resolution, and floor: {}",
+        outcome.stderr
+    );
+    assert!(
+        !outcome.trace.contains("cargo:check"),
+        "a failed comparison must stop before the type-check stage: {}",
+        outcome.trace
+    );
+}
+
+/// A rejected dependency reports the diagnostic and stops before the check.
+#[rstest]
+#[case::non_caret(
+    "http",
+    "~1.5.0",
+    Resolution::Resolved("1.5.0"),
+    "http: requirement '~1.5.0' is not a caret requirement"
+)]
+#[case::pre_release_resolution(
+    "bytes",
+    "^1.12.1",
+    Resolution::Resolved("1.12.1-alpha.1"),
+    "bytes: resolved 1.12.1-alpha.1 is a pre-release, not a floor"
+)]
+#[case::pre_release_requirement(
+    "bytes",
+    "^1.12.1-beta.1",
+    Resolution::Resolved("1.12.1"),
+    "bytes: requirement '^1.12.1-beta.1' carries a pre-release"
+)]
+#[case::greater_than(
+    "bytes",
+    ">=1.0.0",
+    Resolution::Resolved("1.2.0"),
+    "bytes: requirement '>=1.0.0' is not a caret requirement"
+)]
+#[case::incomplete(
+    "bytes",
+    "^1.2",
+    Resolution::Resolved("1.2.0"),
+    "is not a full version"
+)]
+#[case::bare_major("bytes", "^1", Resolution::Resolved("1.2.0"), "is not a full version")]
+#[case::absent_required(
+    "bytes",
+    "^1.12.1",
+    Resolution::Absent,
+    "bytes: no resolved package for ^1.12.1"
+)]
+fn rejected_requirement_fails_naming_the_reason(
+    #[case] name: &'static str,
+    #[case] requirement: &'static str,
+    #[case] resolution: Resolution,
+    #[case] expected: &str,
+) {
+    let outcome = run_one(DirectDependency::new(name, requirement, resolution));
+    assert!(
+        !outcome.succeeded,
+        "a rejected requirement must fail the floor check"
+    );
+    assert!(
+        outcome.stderr.contains(expected),
+        "the diagnostic must contain {expected:?}: {}",
+        outcome.stderr
+    );
+    assert!(
+        !outcome.trace.contains("cargo:check"),
+        "a rejected requirement must stop before the type-check stage: {}",
+        outcome.trace
+    );
+}
+
+/// An absent optional dependency is skipped rather than reported.
+#[test]
+fn absent_optional_dependency_is_skipped() {
+    let fixture = FloorsFixture::new().expect("create a dependency-floor fixture");
+    let output = fixture
+        .run(&[
+            DirectDependency::optional("extra", "^1.0.0", Resolution::Absent),
+            DirectDependency::new("bytes", "^1.12.1", Resolution::Resolved("1.12.1")),
+        ])
+        .expect("run the dependency-floor script");
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(
+        output.status.success(),
+        "an absent optional dependency must not fail the check: {stderr}"
+    );
+    assert!(
+        !stderr.contains("extra"),
+        "an absent optional dependency must not be reported: {stderr}"
+    );
+}
+
+/// Every matched dependency is reported once, in a stable order, and a
+/// skipped optional dependency is not reported.
+#[test]
+fn matched_dependencies_are_reported_in_a_stable_order() {
+    let outcome = run_all(&[
+        DirectDependency::new("proptest", "^1.9.0", Resolution::Resolved("1.9.0")),
+        DirectDependency::optional("extra", "^1.0.0", Resolution::Absent),
+        DirectDependency::new("camino", "^1.2.0", Resolution::Resolved("1.2.0")),
+    ]);
+    assert!(
+        outcome.succeeded,
+        "every matched dependency must pass the check: {}",
+        outcome.stderr
+    );
+    let reported: Vec<_> = outcome
+        .stdout
+        .lines()
+        .filter(|line| line.starts_with("dependency-floors: "))
+        .collect();
+    assert_eq!(
+        reported,
+        vec![
+            "dependency-floors: dependencies camino 1.2.0",
+            "dependency-floors: dependencies proptest 1.9.0",
+        ],
+        "the verified floors must be reported in sorted order without the absent optional \
+         dependency"
+    );
+}
+
+/// A failed comparison prints no verified-floor lines.
+#[test]
+fn failed_comparison_prints_no_verified_floors() {
+    let outcome = run_all(&[
+        DirectDependency::new("bytes", "^1.12.1", Resolution::Resolved("1.12.1")),
+        DirectDependency::new("http", "^1.5.0", Resolution::Resolved("1.7.2")),
+    ]);
+    assert!(!outcome.succeeded, "a lifted floor must fail the check");
+    assert!(
+        !outcome.stdout.contains("dependency-floors: dependencies"),
+        "a failed comparison must not report verified floors: {}",
+        outcome.stdout
+    );
+}

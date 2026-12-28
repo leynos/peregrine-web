@@ -83,6 +83,15 @@ jobs:
       - name: Audit dependencies
         if: github.actor != 'dependabot[bot]'
         run: make audit
+      # Licence, source, and ban checks depend only on the lockfile, so they
+      # cannot deadlock Dependabot and still guard every dependency pull
+      # request.
+      - name: Install cargo-deny
+        env:
+          RUSTFLAGS: ""
+        run: cargo binstall --no-confirm --locked "cargo-deny@$(cat tools/cargo-deny/VERSION)"
+      - name: Check dependency licences and sources
+        run: make deny
       - name: Install the YAML lint tools
         uses: leynos/shared-actions/.github/actions/install-yaml-lint@a108423efa7fb83565089449f2647d34286a48a4
       - name: Lint

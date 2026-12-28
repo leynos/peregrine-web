@@ -65,6 +65,9 @@ documentation set.
 - [Resource-policy and ownership spike plan](execplans/1-1-3-compile-resource-policy-and-async-ownership-spike.md)
   defines the compilation, body-adapter, and async ownership evidence for
   roadmap task 1.1.3.
+- [Dependency-baseline plan](execplans/1-2-1-minimal-dependency-and-feature-baseline.md)
+  records the in-manifest register, licence gate, caret-floor check, and
+  feature-narrowing evidence for roadmap task 1.2.1.
 - [Resource-policy and ownership spike evidence](resource-policy-ownership-spike.md)
   records the pinned compiler posture, the compile witnesses, and the limits of
   what the spike establishes.
@@ -80,6 +83,10 @@ documentation set.
 - [ADR 009: Choose resource service storage][adr-009] records the retained
   generic boundary, the permitted erased alternative, and what roadmap 2.1.2
   must hold constant.
+- [ADR 008: Maintain the dependency and licence baseline](adrs/adr-0008-dependency-and-licence-baseline.md)
+  records the dependency-admission policy: caret requirements and honest
+  floors, the licence and source boundary, the in-manifest register, and the
+  non-registry source exception route.
 
 ## Rust reference material
 
@@ -95,6 +102,9 @@ documentation set.
 
 ## Engineering practice
 
+- [Dependency baseline](dependency-baseline.md) records the supported
+  baseline, the dated licence review, the caret-floor evidence, and the feature
+  posture that the dependency gates verify.
 - [Complexity antipatterns and refactoring strategies](complexity-antipatterns-and-refactoring-strategies.md)
   explains cognitive complexity, the bumpy-road antipattern, and refactoring
   approaches for maintainable code.

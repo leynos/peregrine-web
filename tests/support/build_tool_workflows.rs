@@ -1,4 +1,15 @@
-//! Contract tests for build-tool provisioning across reachable workflow suites.
+//! Shared helpers for evaluating build-tool provisioning in committed workflows.
+//!
+//! This support module is a `#[path]` child of `tests/build_tool_workflows.rs`
+//! and is shared with its `floors.rs` child module. It parses workflow documents
+//! through the strict `workflow_yaml` parser (`workflow`), discovers every
+//! committed workflow under `.github/workflows` (`workflows`), and reads one by
+//! file name (`committed_workflow`). The suite-detection helpers classify
+//! runner labels, matrix values, Make goals, Cargo invocations, and shell lines
+//! to decide whether a job reaches a test suite (`workflow_violations`), so the
+//! behavioural cases can assert that every reachable Linux suite is installed
+//! with the pinned build tools before its first test command, and that a
+//! mutation-workflow suite keeps its own ordered setup.
 
 use std::error::Error;
 
@@ -130,7 +141,9 @@ fn make_goal_runs_suite(goal: &str) -> Read<bool> {
         | "lint"
         | "spelling"
         | "audit"
-        | "rust-audit" => Ok(false),
+        | "rust-audit"
+        | "deny"
+        | "check-dependency-floors" => Ok(false),
         _ => Err(format!("unresolved Make goal in workflow: {goal}").into()),
     }
 }
@@ -167,6 +180,11 @@ fn cargo_line_reaches_suite(command: &WorkflowCommand<'_>) -> Read<bool> {
         .ok_or("Cargo command has no arguments")?;
     if cargo_arguments_reach_suite(arguments) {
         return Ok(true);
+    }
+    // `cargo binstall` only installs a tool; a version substituted from the
+    // pin file cannot make it run a suite.
+    if arguments.first() == Some(&"binstall") {
+        return Ok(false);
     }
     if arguments.iter().any(|argument| argument.contains('$')) {
         return Err(format!("unresolved Cargo command in workflow: {}", command.source).into());
@@ -333,6 +351,16 @@ fn reusable_job_violation(location: &str, job: &Value, reusable: &str) -> (bool,
         (!mutation_setup_is_safe(job))
             .then(|| format!("{location}: mutation setup lacks ordered install")),
     )
+}
+
+/// Reads one committed workflow document by its file name.
+pub(super) fn committed_workflow(name: &str) -> Read<Value> {
+    let root = Dir::open_ambient_dir(
+        Utf8Path::new(env!("CARGO_MANIFEST_DIR")),
+        ambient_authority(),
+    )?;
+    let source = root.read_to_string(format!(".github/workflows/{name}"))?;
+    Ok(workflow(&source)?)
 }
 
 /// Report every unprovisioned or unplaceable suite across all workflow jobs.

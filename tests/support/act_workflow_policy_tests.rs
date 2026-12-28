@@ -1,4 +1,12 @@
 //! Direct regressions for workflow step predicates and scalar action inputs.
+//!
+//! This support module is a `#[path]` child of
+//! `tests/support/act_workflow_contract_tests.rs`, which is included by
+//! `tests/act_workflow.rs`. It mutates the guarded steps, shell scripts, and
+//! action inputs of the committed `.github/workflows/ci.yml` and asserts that
+//! `policy::known_step` and the action-input predicate reject every change, so
+//! the hosted workflow contract fails on an altered condition, script, or
+//! input rather than only on a missing step.
 
 use rstest::rstest;
 use serde_json::Value;
@@ -48,6 +56,18 @@ fn required_conditions_reject_missing_wrong_and_nontext_values(#[case] name: &st
 #[case::leading_whitespace("name: Format\nrun: ' make check-fmt'", false)]
 #[case::changed_script("name: Format\nrun: make test", false)]
 #[case::unknown_script("name: Unknown\nrun: make check-fmt", false)]
+#[case::deny_check("name: Check dependency licences and sources\nrun: make deny", true)]
+#[case::deny_check_changed("name: Check dependency licences and sources\nrun: make audit", false)]
+#[case::deny_installer(
+    "name: Install cargo-deny\nenv: {RUSTFLAGS: ''}\nrun: cargo binstall --no-confirm --locked \
+     \"cargo-deny@$(cat tools/cargo-deny/VERSION)\"",
+    true
+)]
+#[case::deny_installer_without_env(
+    "name: Install cargo-deny\nrun: cargo binstall --no-confirm --locked \"cargo-deny@$(cat \
+     tools/cargo-deny/VERSION)\"",
+    false
+)]
 #[case::shell("name: Format\nrun: make check-fmt\nshell: bash", false)]
 #[case::null_shell("name: Format\nrun: make check-fmt\nshell: null", false)]
 #[case::workdir("name: Format\nrun: make check-fmt\nworking-directory: /tmp", false)]

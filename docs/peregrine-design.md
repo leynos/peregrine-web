@@ -1396,22 +1396,21 @@ this document does not add or pin dependencies.
 The retrieved documentation identifies `matchit` 0.9.2 and `async-trait`
 0.1.92; those observations are research inputs, not a tested dependency set.
 Recheck compatibility when implementing. Dependency licences and feature
-defaults must be reviewed then, particularly before choosing a secure transport
-adapter.
+defaults are reviewed through the maintained baseline described in the next
+paragraph.
 
-The 1.1.3 spike added caret requirements for the subset it exercised:
-`async-trait`, `bytes`, `http`, `http-body`, `http-body-util`, and `thiserror`
-as runtime dependencies, plus test-only `hyper`, `hyper-util`, `tokio`,
-`trybuild`, `googletest`, `pretty_assertions`, `rstest-bdd`, and
-`rstest-bdd-macros`. That set demonstrates mutual compatibility on the pinned
-nightly for the witnesses recorded in the
-[evidence ledger](resource-policy-ownership-spike.md#compiler-and-build-posture).
-It is not a framework dependency decision: routing, serialization,
-instrumentation, and transport dependencies remain unselected, and every later
-addition still needs its own licence and feature review. The review of this set
-— resolved versions, licences, declared minimum compilers, and enabled features
-— is recorded under
-[Dependency review](resource-policy-ownership-spike.md#dependency-review).
+[ADR 008](adrs/adr-0008-dependency-and-licence-baseline.md) records the
+dependency-admission policy, and
+[the dependency baseline](dependency-baseline.md) is its living register: the
+supported baseline, the dated licence review, the caret-floor evidence, and the
+feature posture. Every direct dependency has a record in `Cargo.toml`, and the
+manifest contract, `make deny`, and `make check-dependency-floors` re-check it.
+The 1.1.3 spike's one-off review remains frozen as historical evidence in the
+[spike ledger](resource-policy-ownership-spike.md#dependency-review); this
+document does not restate it. The selected set is not a framework dependency
+decision: routing, serialization, instrumentation, and transport dependencies
+remain unselected, and each later addition follows the admission procedure in
+the [developers' guide](developers-guide.md#dependency-baseline).
 
 The current library has no framework API to migrate. Stabilization requires
 agreement on terms-of-reference Q1–Q6, a compiled public API example, and
