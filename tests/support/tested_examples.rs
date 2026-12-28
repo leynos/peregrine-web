@@ -83,9 +83,36 @@ struct FenceMarker {
     delimiter: char,
     /// The number of delimiter characters in the run.
     width: usize,
+    /// Number of quotation prefixes outside the opener.
+    depth: usize,
 }
 
 impl Line<'_> {
+    /// Strip exactly one quote marker, preserving indentation in code.
+    fn unquote(self) -> Option<Self> {
+        let rest = self.trimmed.strip_prefix('>')?;
+        let raw = rest.strip_prefix([' ', '\t']).unwrap_or(rest);
+        Some(Self {
+            raw,
+            trimmed: raw.trim_start(),
+        })
+    }
+
+    /// Find a marker or fence inside consecutive block quotes.
+    fn quoted_content(mut self) -> (Self, usize) {
+        let mut depth = 0;
+        while let Some(inner) = self.unquote() {
+            self = inner;
+            depth += 1;
+        }
+        (self, depth)
+    }
+
+    /// Remove only the surrounding quote, keeping body text such as `> out`.
+    fn within_quote(self, depth: usize) -> Option<Self> {
+        (0..depth).try_fold(self, |line, _| line.unquote())
+    }
+
     /// Parses a leading backtick or tilde run of at least three characters.
     fn fence_marker(self) -> Option<FenceMarker> {
         let delimiter = self.trimmed.chars().next()?;
@@ -97,14 +124,40 @@ impl Line<'_> {
             .chars()
             .take_while(|value| *value == delimiter)
             .count();
-        (width >= 3).then_some(FenceMarker { delimiter, width })
+        (width >= 3).then_some(FenceMarker {
+            delimiter,
+            width,
+            depth: 0,
+        })
     }
 
     /// Returns whether the line opens a fenced code block.
     fn is_fence(self) -> bool { self.fence_marker().is_some() }
 
+    /// Reject containers outside examples, without treating quoted shell
+    /// output inside an example as a closing fence.
+    fn has_nested_fence(self) -> bool {
+        let mut text = self.trimmed;
+        while let Some(rest) = container_content(text) {
+            text = rest.trim_start();
+            if (Self {
+                trimmed: text,
+                ..self
+            })
+            .is_fence()
+            {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Returns whether the line closes the fence opened by `opening`.
     fn is_closing_fence(self, opening: FenceMarker) -> bool {
+        let indent = self.raw.len() - self.trimmed.len();
+        if indent > 3 || self.raw.trim_start_matches(' ') != self.trimmed {
+            return false;
+        }
         self.fence_marker().is_some_and(|marker| {
             marker.delimiter == opening.delimiter
                 && marker.width >= opening.width
@@ -146,6 +199,20 @@ impl Line<'_> {
     }
 }
 
+/// Removes one quotation or list marker from a potential fence line.
+fn container_content(text: &str) -> Option<&str> {
+    if let Some(content) = text.strip_prefix('>') {
+        return Some(content);
+    }
+    let rest = text.trim_start_matches(|c: char| c.is_ascii_digit());
+    let content = if rest.len() == text.len() {
+        rest.strip_prefix(['-', '+', '*'])?
+    } else {
+        rest.strip_prefix(['.', ')'])?
+    };
+    content.strip_prefix([' ', '\t'])
+}
+
 /// The lines between an opening fence at `fence_index` and its closing fence.
 fn fence_body(
     document: &Document<'_>,
@@ -156,7 +223,10 @@ fn fence_body(
     let mut body = Vec::new();
     let mut cursor = fence_index + 1;
     let closing = loop {
-        let Some(line) = document.line(cursor) else {
+        let Some(line) = document
+            .line(cursor)
+            .and_then(|line| line.within_quote(opening.depth))
+        else {
             return Err(format!(
                 "line {}: unterminated fenced code block for `{}`",
                 fence_index + 1,
@@ -176,23 +246,28 @@ fn fence_body(
 fn marked_example(
     document: &Document<'_>,
     marker_index: usize,
+    depth: usize,
     identifier: DocumentIdentifier,
 ) -> Result<(TestedExample, usize), String> {
     let fence_index = marker_index + 1;
-    let Some(line) = document.line(fence_index) else {
+    let Some(line) = document
+        .line(fence_index)
+        .and_then(|line| line.within_quote(depth))
+    else {
         return Err(format!(
             "line {}: marker `{}` is not followed by a fenced code block",
             marker_index + 1,
             identifier.as_str()
         ));
     };
-    let Some(opening) = line.fence_marker() else {
+    let Some(delimiter) = line.fence_marker() else {
         return Err(format!(
             "line {}: marker `{}` must be followed immediately by a fenced code block",
             marker_index + 1,
             identifier.as_str()
         ));
     };
+    let opening = FenceMarker { depth, ..delimiter };
     let (body, closing) = fence_body(document, fence_index, opening, &identifier)?;
     let example = TestedExample {
         identifier: identifier.into_string(),
@@ -216,7 +291,14 @@ pub(crate) fn load_marked_examples(document: &str) -> Result<Vec<TestedExample>,
     let mut examples = Vec::new();
     let mut seen = BTreeSet::new();
     let mut index = 0;
-    while let Some(line) = source.line(index) {
+    while let Some(raw_line) = source.line(index) {
+        let (line, depth) = raw_line.quoted_content();
+        if line.has_nested_fence() {
+            return Err(format!(
+                "line {}: nested fenced code block is unsupported",
+                index + 1
+            ));
+        }
         if line.is_fence() {
             return Err(format!(
                 "line {}: fenced code block has no tested-example marker",
@@ -237,7 +319,7 @@ pub(crate) fn load_marked_examples(document: &str) -> Result<Vec<TestedExample>,
                 identifier.as_str()
             ));
         }
-        let (example, closing) = marked_example(&source, index, identifier)?;
+        let (example, closing) = marked_example(&source, index, depth, identifier)?;
         examples.push(example);
         index = closing + 1;
     }

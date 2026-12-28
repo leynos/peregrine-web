@@ -312,6 +312,35 @@ Limits:
   branch was rebased onto it, without the earlier merge commit, to form a stack.
 - [x] (2026-12-11) Q-INSTA answered: the contract test gains one `insta`
   snapshot (D11); plan revised.
+- [x] (2026-12-28) Review 6525896064. Preserve four-space-indented
+  delimiters in body text and strip only the surrounding quote prefixes. The
+  property now exercises quoted documents too. The hostile startup control
+  leaves a marker which neither protected helper may recreate. The manifest
+  report consumes a fallible root supplied by its caller. Fixture inventories
+  exclude the checkout, including its `Cargo.toml`. This updates the earlier
+  root wrapper decision. The unchanged snapshot passed. The focused run passed
+  115 tests across the baseline, guide, toolchain and preflight binaries. A
+  previous full run had failed the preflight fixture's simulated Cranelift
+  lookup, which passed in isolation.
+- [x] (2026-12-28) The 83a85be candidate passed all local gates, including
+  506 selected tests and 26 doctests. One test was skipped. All 439 library
+  fingerprint paths and timestamps matched between trybuild warm-up and
+  completion. The 11-minute dependency build ran during preparation. The timed
+  suite took 1,016 seconds with the unchanged one-hour timeout.
+- [x] (2026-12-28) Addressed assessment 8138786140. Reject unmarked quoted and
+  list-prefixed fences outside examples so a container cannot hide an untested
+  example. Require at least one valid block per generated document. Reuse the
+  pin test in an isolated subprocess with a startup file that exits 73. An
+  unprotected Bash control must exit 73 before checking that both protected
+  paths still work.
+- [x] (2026-12-28) Negative controls used `PROPTEST_RNG_SEED=121` and
+  `cargo test --offline --test users_guide_examples`. Disabling tilde
+  recognition failed both loader tests and the property. Accepting any closing
+  width of three or more failed the rejection table and property. Restoring the
+  previous loader failed the quoted-fence case. Removing either `env_clear()`
+  separately failed the hostile startup test in `build_toolchain_contract`. All
+  mutations were reverted. All 13 tests across the two binaries passed together
+  afterwards.
 - [x] (2026-12-28) The owner approved revised tolerances for
   review repairs and cold build diagnosis. Against `c2a53ce`, the inherited
   working tree including both new test modules changes 51 non-ExecPlan files,

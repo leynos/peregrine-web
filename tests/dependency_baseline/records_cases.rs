@@ -10,19 +10,19 @@
 //! check rejects, and an unreadable manifest root. Fixture manifests are parsed
 //! and scanned with the `manifest.rs` helpers (`parse_manifest`,
 //! `scan_manifest`) before the record checker sees them, and path checks use
-//! the repository root unless a case supplies its own root.
+//! an explicit inventory unless a case supplies its own root.
 
-use camino::{Utf8Path, Utf8PathBuf};
+use camino::Utf8PathBuf;
 use rstest::rstest;
 
-use super::{paths::used_by_diagnostics, record_diagnostics};
+use super::{ManifestRoot, paths::used_by_diagnostics, record_diagnostics};
 use crate::{
     manifest::{DependencyTable, parse_manifest, scan_manifest},
     records::RecordRef,
 };
 
 /// Runs record checking over a fixture manifest rooted at `root`.
-fn diagnostics_with_root(source: &str, root: &Utf8Path) -> Vec<String> {
+fn diagnostics_with_root(source: &str, root: &Result<ManifestRoot, String>) -> Vec<String> {
     let manifest = parse_manifest("fixture.toml", source).expect("fixture must parse");
     let scan = scan_manifest(&manifest);
     record_diagnostics(&manifest, &scan.declarations, root)
@@ -31,9 +31,9 @@ fn diagnostics_with_root(source: &str, root: &Utf8Path) -> Vec<String> {
         .collect()
 }
 
-/// Runs record checking over a fixture manifest rooted at the repository.
+/// Runs record checking over a fixture manifest with only the declared fixture paths.
 fn diagnostics(source: &str) -> Vec<String> {
-    diagnostics_with_root(source, Utf8Path::new(env!("CARGO_MANIFEST_DIR")))
+    diagnostics_with_root(source, &Ok(ManifestRoot::Fixture(&["src", "tests"])))
 }
 
 /// A matching record passes.
@@ -299,7 +299,7 @@ fn unreadable_manifest_root_is_reported_distinctly() {
         "purpose = \"Bytes.\"\n",
         "used-by = [\"src\", \"tests\"]\n",
     );
-    let found = diagnostics_with_root(source, &root);
+    let found = diagnostics_with_root(source, &ManifestRoot::open(&root));
     assert_eq!(
         found.len(),
         1,

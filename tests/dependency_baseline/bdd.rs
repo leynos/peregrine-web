@@ -11,7 +11,7 @@ use std::{convert::Infallible, str::FromStr};
 use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};
 
-use super::full_report;
+use super::{ManifestRoot, full_report};
 
 /// A crate name captured from a scenario phrase.
 #[derive(Clone, Debug)]
@@ -183,7 +183,7 @@ fn no_record_for_dev_dependency(world: &BaselineWorld, krate: CrateName) {
 /// Runs the contract's full report over the fixture manifest.
 #[when("the dependency baseline is checked")]
 fn checking_baseline(world: &mut BaselineWorld) {
-    let report = full_report(&world.manifest());
+    let report = full_report(&world.manifest(), &Ok(ManifestRoot::Fixture(&["src"])));
     world.report = Some(report.render());
 }
 

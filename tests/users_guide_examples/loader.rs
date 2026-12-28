@@ -12,6 +12,17 @@ use super::tested_examples::load_marked_examples;
 #[test]
 fn the_loader_rejects_unmarked_unterminated_missing_and_duplicate_markers() {
     let cases = [
+        ("> ```sh\n> echo hello\n> ```\n", "no tested-example marker"),
+        (">> ~~~sh\n>> hello\n>> ~~~\n", "no tested-example marker"),
+        (
+            "> <!-- tested-example: one -->\n> ~~~sh\n> hi\n~~~\n",
+            "unterminated fenced code block",
+        ),
+        (
+            "- > ~~~sh\n  > hello\n  > ~~~\n",
+            "nested fenced code block",
+        ),
+        ("1. ```sh\n   hello\n   ```\n", "nested fenced code block"),
         ("```sh\necho hi\n```\n", "no tested-example marker"),
         ("~~~sh\necho hi\n~~~\n", "no tested-example marker"),
         (
@@ -81,4 +92,33 @@ fn the_loader_accepts_tilde_fences_and_matching_wider_closers() {
             "the fence body is loaded without the closer"
         );
     }
+}
+
+/// An indented delimiter remains literal content inside its container.
+#[rstest::rstest]
+#[case("")]
+#[case("> ")]
+#[case("> > ")]
+fn indented_delimiters_are_body_lines(#[case] prefix: &str) {
+    let source = [
+        "<!-- tested-example: sample -->",
+        "````sh",
+        "    ````",
+        "```",
+        "> output",
+        "   ````",
+    ]
+    .map(|line| format!("{prefix}{line}"))
+    .join("\n");
+    let examples = load_marked_examples(&source).expect("marked example must load");
+    assert_eq!(examples.len(), 1, "the document contains one example");
+    let example = examples.first().expect("one example must be present");
+    assert_eq!(
+        example.body, "    ````\n```\n> output",
+        "only the final delimiter closes the example"
+    );
+    assert_eq!(
+        example.language, "sh",
+        "quote prefixes must not affect the language"
+    );
 }

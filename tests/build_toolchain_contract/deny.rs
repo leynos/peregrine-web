@@ -280,3 +280,51 @@ impl ScratchDir {
 impl Drop for ScratchDir {
     fn drop(&mut self) { drop(self.parent.remove_dir_all(&self.name)); }
 }
+
+/// Exercise both helpers under an inherited startup file without mutating
+/// the environment shared by the rest of the test suite.
+#[test]
+fn deny_pin_checks_ignore_inherited_bash_startup() {
+    let scratch = ScratchDir::create().expect("create isolated Bash startup directory");
+    scratch
+        .directory
+        .write("startup", ": > \"$BASH_ENV.seen\"\nexit 73\n")
+        .expect("write hostile startup file");
+    let startup = scratch.path.join("startup");
+    let control = Command::new("bash")
+        .args(["-c", "exit 0"])
+        .env("BASH_ENV", &startup)
+        .status()
+        .expect("run unprotected Bash control");
+    assert_eq!(
+        control.code(),
+        Some(73),
+        "the startup file must abort an unprotected shell"
+    );
+
+    scratch
+        .directory
+        .remove_file("startup.seen")
+        .expect("unprotected shell must leave a marker");
+    let output = Command::new(std::env::current_exe().expect("locate test binary"))
+        .args([
+            "--exact",
+            "cargo_deny_pin_is_one_version_the_makefile_reads",
+        ])
+        .env("BASH_ENV", startup)
+        .output()
+        .expect("run isolated deny pin checks");
+    assert!(
+        !scratch
+            .directory
+            .try_exists("startup.seen")
+            .expect("inspect startup marker"),
+        "neither helper may source the inherited startup file"
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "both deny helpers must run despite BASH_ENV: {stdout} {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

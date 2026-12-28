@@ -697,6 +697,11 @@ combine a tool bump with a dependency update.
 
 ### Support modules' reuse policy
 
+The dependency baseline report takes an explicit `ManifestRoot` result. Only
+the real manifest test opens the checkout. Inline manifests, snapshots and
+scenarios supply their own path inventories. A failed open retains the root and
+I/O message in the diagnostic for each affected record.
+
 `tests/dependency_baseline.rs` loads its support files as child modules through
 `#[path]`: `requirement.rs` (classification), `manifest.rs` (extraction and
 declaration-form checks), `records.rs` (record comparison), `records_paths.rs`
@@ -713,13 +718,16 @@ than copying them or adding a second manifest parser.
 [documentation style guide](documentation-style-guide.md) requires before every
 fenced example in a user-facing document. It loads the shipped document text,
 recognizes backtick and tilde fences, requires a closing fence to use the
-opening delimiter at least as wide as the opener, and rejects an unmarked
-fence, an unterminated fence, a missing identifier, a duplicate identifier, and
-a marker not followed immediately by a fence. `tests/users_guide_examples.rs`
-includes it through `#[path]`, loads `docs/users-guide.md`, and runs each
-marked example against recording stub `make` and `cargo` executables. Any later
-integration test or BDD scenario that exercises a marked document example
-includes this loader instead of copying a fence.
+opening delimiter at least as wide as the opener, and rejects fences prefixed
+by list markers. A quoted example must keep its marker, opener, body and closer
+at the same quote depth. Four spaces of indentation inside the container make a
+delimiter part of the body. The loader also rejects an unmarked fence, an
+unterminated fence, a missing identifier, a duplicate identifier, and a marker
+not followed immediately by a fence. `tests/users_guide_examples.rs` includes
+it through `#[path]`, loads `docs/users-guide.md`, and runs each marked example
+against recording stub `make` and `cargo` executables. Any later integration
+test or BDD scenario that exercises a marked document example includes this
+loader instead of copying a fence.
 
 ## The experimental spike module
 

@@ -24,7 +24,7 @@ mod snapshot;
 
 use camino::Utf8Path;
 use manifest::{DependencyDecl, parse_manifest, scan_manifest};
-use records::record_diagnostics;
+use records::{ManifestRoot, record_diagnostics};
 use report::{Diagnostic, Report};
 use requirement::classify_requirement;
 use rstest::{fixture, rstest};
@@ -42,7 +42,7 @@ fn repository_manifest() -> Result<toml::Table, Diagnostic> {
 }
 
 /// Runs every rule against one manifest source and returns the sorted report.
-fn full_report(source: &str) -> Report {
+fn full_report(source: &str, root: &Result<ManifestRoot, String>) -> Report {
     let manifest = match parse_manifest("Cargo.toml", source) {
         Ok(manifest) => manifest,
         Err(diagnostic) => return Report::new(vec![diagnostic]),
@@ -59,11 +59,7 @@ fn full_report(source: &str) -> Report {
             ));
         }
     }
-    diagnostics.extend(record_diagnostics(
-        &manifest,
-        &scan.declarations,
-        manifest_root(),
-    ));
+    diagnostics.extend(record_diagnostics(&manifest, &scan.declarations, root));
     Report::new(diagnostics)
 }
 
@@ -148,7 +144,7 @@ fn records_match_declarations(
     repository_manifest: Result<toml::Table, Diagnostic>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let _manifest = repository_manifest?;
-    let report = full_report(MANIFEST);
+    let report = full_report(MANIFEST, &ManifestRoot::open(manifest_root()));
     if !report.is_empty() {
         return Err(format!(
             "the real manifest must satisfy the baseline contract:\n{}",

@@ -1,7 +1,7 @@
 //! Manifest-root path checks for the dependency baseline record register.
 //!
 //! The manifests' `used-by` paths are checked against one opened root. The
-//! ambient open and its error diagnostic live in `record_diagnostics`; this
+//! caller supplies the opened root or the error from opening it. This
 //! module holds the root wrapper and the narrow helper that applies a fallible
 //! injected existence check, so the path rule can be tested without ambient
 //! filesystem access.
@@ -23,7 +23,7 @@ type PathExists<'a> = &'a dyn Fn(&str) -> io::Result<bool>;
 /// Reports the `used-by` paths the injected check says are missing or cannot
 /// be inspected.
 ///
-/// The ambient open and its error diagnostic live in `record_diagnostics`, so
+/// The caller handles errors opening the manifest root, so
 /// this helper only applies the injected check and never touches the ambient
 /// filesystem. A check error keeps its underlying I/O message under a distinct
 /// detail rather than claiming the path does not exist.
@@ -46,39 +46,28 @@ pub(super) fn used_by_diagnostics(
         .collect()
 }
 
-/// The manifest root opened once for a whole check.
-///
-/// Opening the root and keeping its path together lets a failure be reported
-/// once per record with the underlying I/O error, rather than turning every
-/// `used-by` path into a false "does not exist" diagnostic.
-pub(crate) struct ManifestRoot<'a> {
-    /// The path the root was opened from, named in a failure diagnostic.
-    path: &'a Utf8Path,
-    /// The opened directory, or the error from opening it.
-    dir: Result<Dir, io::Error>,
+/// Path lookup for one report. Inline manifests supply their entire
+/// inventory, so checking them never depends on the checkout.
+pub(crate) enum ManifestRoot {
+    /// A directory opened at the real manifest boundary.
+    Directory(Dir),
+    /// The complete set of paths visible to a fixture.
+    Fixture(&'static [&'static str]),
 }
 
-impl<'a> ManifestRoot<'a> {
-    /// Opens `path` with ambient authority as the manifest root.
-    pub(crate) fn open(path: &'a Utf8Path) -> Self {
-        Self {
-            path,
-            dir: Dir::open_ambient_dir(path, ambient_authority()),
-        }
+impl ManifestRoot {
+    /// Opens the directory once and retains the path on failure.
+    pub(crate) fn open(path: &Utf8Path) -> Result<Self, String> {
+        Dir::open_ambient_dir(path, ambient_authority())
+            .map(Self::Directory)
+            .map_err(|error| format!("cannot open manifest root `{path}`: {error}"))
     }
 
-    /// Reports the `used-by` paths of one record this root says are missing.
-    pub(crate) fn used_by_diagnostics(
-        &self,
-        record: RecordRef<'_>,
-        paths: &[String],
-    ) -> Vec<Diagnostic> {
-        match &self.dir {
-            Ok(dir) => used_by_diagnostics(record, paths, &|path| dir.try_exists(path)),
-            Err(error) => vec![record.diagnostic(
-                "used-by",
-                format!("cannot open manifest root `{}`: {error}", self.path),
-            )],
+    /// Checks one path against the selected inventory.
+    pub(super) fn contains(&self, path: &str) -> io::Result<bool> {
+        match self {
+            Self::Directory(dir) => dir.try_exists(path),
+            Self::Fixture(paths) => Ok(paths.contains(&path)),
         }
     }
 }

@@ -5,7 +5,7 @@
 //! rule live in `manifest.rs`, `requirement.rs`, and `records.rs`; this file
 //! only pins the combined report text and the fixture's non-vacuity.
 
-use super::full_report;
+use super::{ManifestRoot, full_report};
 
 /// One inline manifest that breaks each rule once.
 const FIXTURE_MANIFEST: &str = concat!(
@@ -61,10 +61,24 @@ const FIXTURE_MANIFEST: &str = concat!(
 /// The combined report for the fixture reads as recorded.
 #[test]
 fn combined_report_reads_as_recorded() {
-    let report = full_report(FIXTURE_MANIFEST);
+    let report = full_report(
+        FIXTURE_MANIFEST,
+        &Ok(ManifestRoot::Fixture(&["src", "tests"])),
+    );
     assert!(
         !report.is_empty(),
         "the fixture manifest must break at least one rule"
     );
     insta::assert_snapshot!("combined_diagnostics", report.render());
+}
+
+/// A path available in this checkout must remain missing in an empty fixture.
+#[test]
+fn the_fixture_uses_only_its_injected_paths() {
+    let source = FIXTURE_MANIFEST.replace("missing/path", "Cargo.toml");
+    let report = full_report(&source, &Ok(ManifestRoot::Fixture(&[]))).render();
+    assert!(
+        report.contains("dev-dependencies.ghostpath: used-by: path `Cargo.toml` does not exist"),
+        "the checkout manifest must not leak into the empty inventory: {report}"
+    );
 }

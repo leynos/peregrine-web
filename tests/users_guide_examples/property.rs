@@ -231,7 +231,7 @@ fn malformed() -> impl Strategy<Value = Malformed> {
 /// Generates a valid document or a document ending in one malformed block.
 fn scenario() -> impl Strategy<Value = Scenario> {
     prop_oneof![
-        (blocks(0, 4), prop::collection::vec(prose_line(), 0..=1)).prop_map(
+        (blocks(1, 4), prop::collection::vec(prose_line(), 0..=1)).prop_map(
             |(blocks, trailing_prose)| Scenario {
                 blocks,
                 malformed: None,
@@ -331,8 +331,13 @@ proptest! {
 
     /// Loading a generated document yields exactly the expected outcome.
     #[test]
-    fn generated_documents_load_or_fail_as_their_blocks_require(scenario in scenario()) {
-        let (document, outcome) = render(&scenario);
+    fn generated_documents_load_or_fail_as_their_blocks_require(scenario in scenario(), quoted in any::<bool>()) {
+        let (rendered, outcome) = render(&scenario);
+        let document = if quoted {
+            rendered.lines().map(|line| format!("> {line}")).collect::<Vec<_>>().join("\n")
+        } else {
+            rendered
+        };
         match outcome {
             Expected::Loaded(examples) => {
                 let loaded = load_marked_examples(&document).map_err(|message| {

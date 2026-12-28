@@ -8,8 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use camino::Utf8Path;
-use paths::ManifestRoot;
+pub(crate) use paths::ManifestRoot;
 
 use super::{
     manifest::{DependencyDecl, DependencyTable},
@@ -307,13 +306,18 @@ fn matched_record_diagnostics(
     key: &RecordKey,
     decl: &DependencyDecl,
     record: &BaselineRecord,
-    root: &ManifestRoot<'_>,
+    root: Result<&ManifestRoot, &String>,
 ) -> Vec<Diagnostic> {
     let record_ref = RecordRef {
         table: key.0,
         crate_name: &key.1,
     };
-    let mut diagnostics = root.used_by_diagnostics(record_ref, &record.used_by);
+    let mut diagnostics = match root {
+        Ok(inventory) => paths::used_by_diagnostics(record_ref, &record.used_by, &|path| {
+            inventory.contains(path)
+        }),
+        Err(message) => vec![record_ref.diagnostic("used-by", message.clone())],
+    };
     diagnostics.extend(feature_rationale_diagnostics(decl, record));
     diagnostics
 }
@@ -322,7 +326,7 @@ fn matched_record_diagnostics(
 pub(crate) fn record_diagnostics(
     manifest: &toml::Table,
     declarations: &[DependencyDecl],
-    root: &Utf8Path,
+    root: &Result<ManifestRoot, String>,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     let records = read_records(manifest, &mut diagnostics);
@@ -331,17 +335,11 @@ pub(crate) fn record_diagnostics(
         .map(|decl| ((decl.table, decl.name.as_str().to_owned()), decl))
         .collect();
     diagnostics.extend(unmatched_diagnostics(&declared, &records));
-    let manifest_root = ManifestRoot::open(root);
     for (key, entry) in &records {
         let (Some(decl), Some(record)) = (declared.get(key), entry.valid()) else {
             continue;
         };
-        diagnostics.extend(matched_record_diagnostics(
-            key,
-            decl,
-            record,
-            &manifest_root,
-        ));
+        diagnostics.extend(matched_record_diagnostics(key, decl, record, root.as_ref()));
     }
     diagnostics
 }
