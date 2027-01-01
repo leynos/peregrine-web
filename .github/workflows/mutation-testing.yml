@@ -44,6 +44,12 @@ jobs:
         sudo apt-get update \
           && sudo apt-get install --yes --no-install-recommends clang lld mold
         make install-build-tools
+        # A route test runs `make lint`, which needs actionlint.
+        asset="$RUNNER_TEMP/actionlint.tar.gz"
+        curl -fsSL -o "$asset" \
+          https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+        echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $asset" | sha256sum -c -
+        tar -xzf "$asset" -C "$HOME/.cargo/bin" actionlint
 
   # Raise an issue when a scheduled run fails, and comment on that issue while
   # it stays open. Only failed runs join the concurrency group: GitHub cancels
