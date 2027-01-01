@@ -31,6 +31,8 @@ jobs:
       id-token: write # OIDC workflow-source resolution
     uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@cf35217c1372ad9ab76a841fb642b84ee3b98da7
     with:
+      # A test asserts that a lint is denied, which capped lints would hide.
+      cap-lints: false
       # Match the CI baseline (`make test` runs --all-targets
       # --all-features) so the test command exercised against mutants
       # mirrors what gates pull requests.
