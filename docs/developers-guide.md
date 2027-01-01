@@ -685,6 +685,10 @@ The floors job in `.github/workflows/dependency-floors.yml` is not a required
 check; it runs on pull requests touching code or the manifest, weekly, and on
 dispatch.
 
+A scheduled run of `dependency-floors.yml` that fails or is cancelled opens an
+issue, or comments on the one already open, through the
+`report-scheduled-failure` action from `leynos/shared-actions`.
+
 ### Bump `cargo-deny`
 
 The `cargo-deny` version is pinned once in `tools/cargo-deny/VERSION`. Bump it
