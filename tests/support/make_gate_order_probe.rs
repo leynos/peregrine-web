@@ -155,6 +155,8 @@ impl GateProbe {
                 self.executable("probe-spelling")
             ))
             .arg(format!("ACT={}", self.executable("probe-act")))
+            // Stubbed so that `lint` does not depend on the host's linters.
+            .args(["YAMLLINT=true", "ACTIONLINT=true"])
             .arg(format!("BUILD_TOOLS_PREFIX={}", self.path))
             .arg(format!("CURDIR={}", self.path))
             .args([

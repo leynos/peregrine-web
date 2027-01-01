@@ -114,6 +114,8 @@ impl CargoProbe {
             .arg(format!("CARGO={}", self.path.join("probe-cargo")))
             .arg(format!("CHECK_BUILD_TOOLS={}", options.check))
             .arg("WHITAKER=true")
+            // Stubbed so that `lint` does not depend on the host's linters.
+            .args(["YAMLLINT=true", "ACTIONLINT=true"])
             .arg(format!("WITH_ACT={}", u8::from(options.with_act)))
             .current_dir(Utf8Path::new(env!("CARGO_MANIFEST_DIR")))
             // A targeted `make test TEST_FLAGS=...` exports TEST_FLAGS, and
